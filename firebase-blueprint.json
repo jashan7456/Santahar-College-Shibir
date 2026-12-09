@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global website settings, text content, leadership, and layout configurations",
+      "type": "object",
+      "properties": {
+        "generalSettings": {
+          "type": "object",
+          "description": "General site name, contact numbers, emails, addresses, and SEO info"
+        },
+        "heroSlides": {
+          "type": "array",
+          "description": "Hero slider images and captions"
+        },
+        "aboutText": {
+          "type": "object",
+          "description": "About section headings, paragraphs, and history"
+        },
+        "missionSection": {
+          "type": "object",
+          "description": "Mission and objectives description and points"
+        },
+        "presidentInfo": {
+          "type": "object",
+          "description": "Branch president biography, designation, and quote"
+        },
+        "campusTabs": {
+          "type": "array",
+          "description": "Campus activities and facilities tabs"
+        },
+        "committeeMembers": {
+          "type": "array",
+          "description": "Committee members list"
+        },
+        "menuItems": {
+          "type": "array",
+          "description": "Navbar navigation menu items"
+        },
+        "footerLinks": {
+          "type": "array",
+          "description": "Footer columns link items"
+        },
+        "adminPasswordHash": {
+          "type": "string",
+          "description": "Admin access security token hash"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        }
+      }
+    },
+    "CollegeNotice": {
+      "title": "CollegeNotice",
+      "description": "Official college notice board item with attachments and publication date",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique notice ID" },
+        "title": { "type": "string", "description": "Notice headline / title" },
+        "date": { "type": "string", "description": "Publication date string" },
+        "category": { "type": "string", "description": "Notice category e.g. HSC, Degree" },
+        "content": { "type": "string", "description": "Notice body or description" },
+        "fileName": { "type": "string", "description": "Original or custom attachment filename" },
+        "fileUrl": { "type": "string", "description": "Direct file or document URL" },
+        "isImportant": { "type": "boolean", "description": "Whether the notice is urgent" },
+        "attachments": { "type": "array", "description": "Array of attached PDFs or images" },
+        "updatedAt": { "type": "string", "description": "Last modified timestamp" }
+      },
+      "required": ["id", "title", "date"]
+    },
+    "NewsItem": {
+      "title": "NewsItem",
+      "description": "News, press release, or activity blog post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique news ID" },
+        "title": { "type": "string", "description": "Post headline" },
+        "date": { "type": "string", "description": "Post date" },
+        "excerpt": { "type": "string", "description": "Short summary" },
+        "content": { "type": "string", "description": "Full post body" },
+        "imageUrl": { "type": "string", "description": "Full featured photo URL" },
+        "croppedImageUrl": { "type": "string", "description": "Cropped thumbnail photo URL for news cards" },
+        "author": { "type": "string", "description": "Author or department name" },
+        "isFeatured": { "type": "boolean", "description": "Highlighted on homepage" }
+      },
+      "required": ["id", "title", "date"]
+    },
+    "CustomForm": {
+      "title": "CustomForm",
+      "description": "Event registration or survey form created by admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique form ID" },
+        "title": { "type": "string", "description": "Form title" },
+        "description": { "type": "string", "description": "Form instructions" },
+        "category": { "type": "string", "description": "Form category" },
+        "status": { "type": "string", "description": "active, closed, or draft" },
+        "fields": { "type": "array", "description": "Form input field definitions" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "title", "status"]
+    },
+    "FormResponse": {
+      "title": "FormResponse",
+      "description": "User submission for a custom form",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique response ID" },
+        "formId": { "type": "string", "description": "Associated form ID" },
+        "formTitle": { "type": "string", "description": "Associated form title" },
+        "submittedAt": { "type": "string", "description": "Submission timestamp" },
+        "answers": { "type": "object", "description": "Submitted answer values" },
+        "status": { "type": "string", "description": "Review status" }
+      },
+      "required": ["id", "formId", "submittedAt"]
+    },
+    "SupporterSubmission": {
+      "title": "SupporterSubmission",
+      "description": "General student supporter registration form entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Submission ID" },
+        "nameBn": { "type": "string", "description": "Applicant Bengali Name" },
+        "phone": { "type": "string", "description": "Phone number" },
+        "department": { "type": "string", "description": "Department or class" },
+        "submittedAt": { "type": "string", "description": "Submission time" }
+      },
+      "required": ["id", "nameBn", "phone"]
+    },
+    "ScholarshipSubmission": {
+      "title": "ScholarshipSubmission",
+      "description": "Student scholarship grant application entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Submission ID" },
+        "applicantName": { "type": "string", "description": "Applicant Name" },
+        "phone": { "type": "string", "description": "Contact phone" },
+        "reason": { "type": "string", "description": "Reason for scholarship" },
+        "submittedAt": { "type": "string", "description": "Submission time" }
+      },
+      "required": ["id", "applicantName", "phone"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Feedback, inquiry or contact message from public visitor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Message ID" },
+        "name": { "type": "string", "description": "Sender name" },
+        "phone": { "type": "string", "description": "Sender phone" },
+        "message": { "type": "string", "description": "Message content" },
+        "submittedAt": { "type": "string", "description": "Timestamp" },
+        "isRead": { "type": "boolean", "description": "Read flag" }
+      },
+      "required": ["id", "name", "message"]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Base64 chunk of large PDF or image attachment exceeding single-doc limit",
+      "type": "object",
+      "properties": {
+        "fileId": { "type": "string", "description": "Parent attachment ID" },
+        "index": { "type": "number", "description": "Zero-based chunk index" },
+        "total": { "type": "number", "description": "Total chunk count" },
+        "mimeType": { "type": "string", "description": "MIME type of original file" },
+        "data": { "type": "string", "description": "Slice of base64 payload", "maxLength": 650000 }
+      },
+      "required": ["fileId", "index", "total", "data"]
+    }
+  },
+  "firestore": {
+    "/site_settings/{settingId}": {
+      "schema": "SiteSettings",
+      "description": "Global website content and configuration document"
+    },
+    "/college_notices/{noticeId}": {
+      "schema": "CollegeNotice",
+      "description": "College notices collection"
+    },
+    "/news_items/{newsId}": {
+      "schema": "NewsItem",
+      "description": "News and blog posts collection"
+    },
+    "/custom_forms/{formId}": {
+      "schema": "CustomForm",
+      "description": "Public forms collection"
+    },
+    "/form_responses/{responseId}": {
+      "schema": "FormResponse",
+      "description": "Submitted responses for custom forms"
+    },
+    "/supporter_submissions/{subId}": {
+      "schema": "SupporterSubmission",
+      "description": "Supporter applications"
+    },
+    "/scholarship_submissions/{subId}": {
+      "schema": "ScholarshipSubmission",
+      "description": "Scholarship grant applications"
+    },
+    "/contact_messages/{msgId}": {
+      "schema": "ContactMessage",
+      "description": "Contact messages from visitors"
+    },
+    "/file_chunks/{chunkId}": {
+      "schema": "FileChunk",
+      "description": "Chunked binary/base64 slices for large notice PDFs"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# Robots.txt for Santahar Govt College Shibir Website
+# Domain: https://sgcshibir.bond/
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /#admin
+
+# Sitemap location
+Sitemap: https://sgcshibir.bond/sitemap.xml

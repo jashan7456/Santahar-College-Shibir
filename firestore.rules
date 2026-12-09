@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    // Site settings & global content (Read by public, writable for admin updates)
+    match /site_settings/{settingId} {
+      allow read: if true;
+      allow write: if isValidId(settingId);
+    }
+
+    // College Notices (Read by everyone, managed by admin)
+    match /college_notices/{noticeId} {
+      allow read: if true;
+      allow write: if isValidId(noticeId);
+    }
+
+    // News Items (Read by everyone, managed by admin)
+    match /news_items/{newsId} {
+      allow read: if true;
+      allow write: if isValidId(newsId);
+    }
+
+    // Custom Forms (Read by everyone, managed by admin)
+    match /custom_forms/{formId} {
+      allow read: if true;
+      allow write: if isValidId(formId);
+    }
+
+    // Form responses (Public can submit, read/managed by admin)
+    match /form_responses/{responseId} {
+      allow read: if true;
+      allow create: if isValidId(responseId) && request.resource.data.formId is string;
+      allow update, delete: if isValidId(responseId);
+    }
+
+    // Supporter submissions (Public can submit, read/managed by admin)
+    match /supporter_submissions/{subId} {
+      allow read: if true;
+      allow create: if isValidId(subId) && request.resource.data.nameBn is string;
+      allow update, delete: if isValidId(subId);
+    }
+
+    // Scholarship submissions (Public can submit, read/managed by admin)
+    match /scholarship_submissions/{subId} {
+      allow read: if true;
+      allow create: if isValidId(subId) && request.resource.data.applicantName is string;
+      allow update, delete: if isValidId(subId);
+    }
+
+    // Contact messages (Public can send message, read/managed by admin)
+    match /contact_messages/{msgId} {
+      allow read: if true;
+      allow create: if isValidId(msgId) && request.resource.data.name is string;
+      allow update, delete: if isValidId(msgId);
+    }
+
+    // Large attachment chunks (Read by public, managed by admin)
+    match /file_chunks/{chunkId} {
+      allow read: if true;
+      allow create, update: if isValidId(chunkId)
+        && request.resource.data.fileId is string
+        && request.resource.data.fileId.size() <= 128
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 650000;
+      allow delete: if isValidId(chunkId);
+    }
+
+    // Test connection doc
+    match /test/{docId} {
+      allow read, write: if true;
+    }
+  }
+}

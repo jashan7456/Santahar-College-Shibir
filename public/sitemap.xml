@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
+        http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
+
+  <!-- Homepage / মূল পাতা -->
+  <url>
+    <loc>https://sgcshibir.bond/</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+
+  <!-- College Notice Board / সান্তাহার সরকারি কলেজ নোটিশ বোর্ড -->
+  <url>
+    <loc>https://sgcshibir.bond/college-notice</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- News & Media / সংবাদ ও প্রেস বিজ্ঞপ্তি -->
+  <url>
+    <loc>https://sgcshibir.bond/news</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Scholarship & Student Welfare / শিক্ষা বৃত্তি ও সহায়তা -->
+  <url>
+    <loc>https://sgcshibir.bond/scholarship</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Online Supporter Registration / অনলাইন সমর্থক ফরম ও সদস্য অন্তর্ভুক্তি -->
+  <url>
+    <loc>https://sgcshibir.bond/supporter-form</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://sgcshibir.bond/supporter</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Campus Activities & Initiatives / ক্যাম্পাস ও শিক্ষার্থী কার্যক্রম -->
+  <url>
+    <loc>https://sgcshibir.bond/campus</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://sgcshibir.bond/activities</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Event Forms & Competitions / ইভেন্ট ও অনলাইন রেজিস্ট্রেশন ফরম -->
+  <url>
+    <loc>https://sgcshibir.bond/event-forms</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- About Us / পরিচিতি ও ঐতিহ্য -->
+  <url>
+    <loc>https://sgcshibir.bond/about</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Mission & Vision / লক্ষ্য, উদ্দেশ্য ও কর্মসূচি -->
+  <url>
+    <loc>https://sgcshibir.bond/mission</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Leadership / নেতৃত্ব ও সাংগঠনিক কাঠামো -->
+  <url>
+    <loc>https://sgcshibir.bond/leadership</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+
+  <!-- Contact & Student Desk / যোগাযোগ ও তথ্য কেন্দ্র -->
+  <url>
+    <loc>https://sgcshibir.bond/contact</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+
+</urlset>

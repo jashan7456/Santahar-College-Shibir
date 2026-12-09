@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1130" width="100%" height="100%" style="background:#ffffff; font-family:'Noto Serif Bengali', 'SolaimanLipi', 'Kalpurush', 'SutonnyMJ', sans-serif;">
+  <defs>
+    <style>
+      .text-gov { font-size: 15px; font-weight: 600; fill: #222; text-anchor: middle; }
+      .text-head { font-size: 26px; font-weight: 800; fill: #111; text-anchor: middle; }
+      .text-sub { font-size: 11px; fill: #444; text-anchor: middle; }
+      .text-memo { font-size: 13.5px; fill: #222; }
+      .text-title { font-size: 18px; font-weight: bold; fill: #000; text-anchor: middle; }
+      .text-body { font-size: 13.5px; fill: #1a1a1a; line-height: 1.8; text-anchor: start; }
+      .table-th { font-size: 12.5px; font-weight: bold; fill: #000; text-anchor: middle; }
+      .table-td { font-size: 12px; fill: #111; }
+      .table-td-c { font-size: 12px; fill: #111; text-anchor: middle; }
+      .text-sign-name { font-size: 13px; font-weight: bold; fill: #111; }
+      .text-sign-des { font-size: 12px; fill: #333; }
+    </style>
+  </defs>
+
+  <!-- Sheet Border -->
+  <rect x="25" y="25" width="750" height="1080" fill="#fff" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Top Emblem / Gov Crest Placeholder -->
+  <circle cx="400" cy="65" r="18" fill="none" stroke="#0e2a20" stroke-width="1.5"/>
+  <circle cx="400" cy="65" r="14" fill="#0e2a20" opacity="0.1"/>
+  <circle cx="400" cy="65" r="6" fill="#dc2626"/>
+
+  <!-- College Official Header -->
+  <text x="400" y="105" class="text-gov">গণপ্রজাতন্ত্রী বাংলাদেশ সরকার</text>
+  <text x="400" y="125" class="text-sub" style="font-size:13px; font-weight:bold;">অধ্যক্ষের কার্যালয়</text>
+  <text x="400" y="156" class="text-head">সান্তাহার সরকারি কলেজ, বগুড়া।</text>
+  <text x="400" y="176" class="text-sub">EIIN: 119157; ই-মেইল: santahargovcollege@gmail.com; santahargc@gmail.com; ওয়েব: https://santahar.college.gov.bd</text>
+
+  <!-- Divider Line -->
+  <line x1="45" y1="188" x2="755" y2="188" stroke="#000" stroke-width="1.5" />
+  <line x1="45" y1="191" x2="755" y2="191" stroke="#000" stroke-width="0.75" />
+
+  <!-- Official College Seal Stamp (Left) -->
+  <g transform="translate(130, 240)">
+    <circle cx="0" cy="0" r="46" fill="none" stroke="#6b21a8" stroke-width="2" stroke-dasharray="4,2"/>
+    <circle cx="0" cy="0" r="41" fill="#fdf4ff" opacity="0.4"/>
+    <circle cx="0" cy="0" r="38" fill="none" stroke="#6b21a8" stroke-width="1"/>
+    <text x="0" y="-20" font-size="10" font-weight="bold" fill="#6b21a8" text-anchor="middle">সান্তাহার সরকারি কলেজ</text>
+    <text x="0" y="-4" font-size="8.5" fill="#6b21a8" text-anchor="middle">★ স্থাপিত : ১৯৭৩ ★</text>
+    <text x="0" y="12" font-size="9" font-weight="bold" fill="#6b21a8" text-anchor="middle">সান্তাহার, বগুড়া</text>
+  </g>
+
+  <!-- Date (Right) -->
+  <text x="735" y="235" class="text-memo" text-anchor="end" font-weight="bold">তারিখ: ৩১/০৮/২০২৬ খ্রি.</text>
+
+  <!-- Notice Title Box -->
+  <text x="400" y="315" class="text-title" text-decoration="underline">ইন-কোর্স পরীক্ষা সংক্রান্ত পুন: বিজ্ঞপ্তি-২০২৬</text>
+
+  <!-- Notice Main Body Paragraph -->
+  <text x="65" y="355" class="text-body">
+    <tspan x="85" dy="0">এতদ্বারা অত্র কলেজের ২য় বর্ষ ডিগ্রী পাস কোর্স-২০২৫ (শিক্ষাবর্ষ ২০২৩-২৪) সকল ছাত্র/ছাত্রীদের জানানো</tspan>
+    <tspan x="65" dy="24">যাচ্ছে যে, নিম্নে তারিখ অনুযায়ী ইনকোর্স পরীক্ষায় অংশগ্রহণ করার জন্য বলা হলো। যেসকল শিক্ষার্থী পূর্বে</tspan>
+    <tspan x="65" dy="24">ইন-কোর্স পরীক্ষায় অংশগ্রহণ করেনি তাদের বাধ্যতামূলক অংশগ্রহণ করতে হবে এবং প্রাপ্ত নম্বর ফাইনাল</tspan>
+    <tspan x="65" dy="24">পরীক্ষায় যোগ হবে। মার্কস ও খাতা জাতীয় বিশ্ববিদ্যালয়ে পাঠাতে হবে। ইন-কোর্স পরীক্ষার সময়সূচি নিম্নে</tspan>
+    <tspan x="65" dy="24">দেওয়া হলো।</tspan>
+  </text>
+
+  <!-- Routine Table Header -->
+  <g transform="translate(65, 475)">
+    <!-- Header Row -->
+    <rect x="0" y="0" width="670" height="32" fill="#f1f5f9" stroke="#000" stroke-width="1.2" />
+    <line x1="75" y1="0" x2="75" y2="32" stroke="#000" stroke-width="1.2" />
+    <line x1="390" y1="0" x2="390" y2="32" stroke="#000" stroke-width="1.2" />
+    <line x1="530" y1="0" x2="530" y2="32" stroke="#000" stroke-width="1.2" />
+
+    <text x="37" y="21" class="table-th">ক্রমিক নং</text>
+    <text x="232" y="21" class="table-th">বিষয়</text>
+    <text x="460" y="21" class="table-th">তারিখ</text>
+    <text x="600" y="21" class="table-th">সময়</text>
+
+    <!-- Row 1: বাংলা -->
+    <rect x="0" y="32" width="670" height="42" fill="#fff" stroke="#000" stroke-width="1" />
+    <line x1="75" y1="32" x2="75" y2="74" stroke="#000" stroke-width="1" />
+    <line x1="390" y1="32" x2="390" y2="74" stroke="#000" stroke-width="1" />
+    <line x1="530" y1="32" x2="530" y2="74" stroke="#000" stroke-width="1" />
+    <text x="37" y="58" class="table-td-c">১.</text>
+    <text x="90" y="50" class="table-td" font-weight="bold">বাংলা জাতীয় ভাষা</text>
+    <text x="90" y="66" class="table-td" fill="#555">(সকল বিভাগের জন্য বাধ্যতামূলক)</text>
+    <text x="460" y="54" class="table-td-c" font-weight="bold" fill="#0e2a20">০৬/০৯/২০২৬</text>
+    <text x="600" y="48" class="table-td-c">সকাল</text>
+    <text x="600" y="64" class="table-td-c" font-weight="bold">১০.০০-১০.৪৫</text>
+
+    <!-- Row 2: রাষ্ট্রবিজ্ঞান, হিসাববিজ্ঞান, উদ্ভিদবিদ্যা -->
+    <rect x="0" y="74" width="670" height="68" fill="#fafafa" stroke="#000" stroke-width="1" />
+    <line x1="75" y1="74" x2="75" y2="142" stroke="#000" stroke-width="1" />
+    <line x1="390" y1="74" x2="390" y2="142" stroke="#000" stroke-width="1" />
+    <line x1="530" y1="74" x2="530" y2="142" stroke="#000" stroke-width="1" />
+    <text x="37" y="112" class="table-td-c">২.</text>
+    <text x="90" y="94" class="table-td">রাষ্ট্রবিজ্ঞান ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="90" y="113" class="table-td">হিসাববিজ্ঞান ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="90" y="132" class="table-td">উদ্ভিদবিদ্যা ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="460" y="112" class="table-td-c" font-weight="bold" fill="#0e2a20">০৬/০৯/২০২৬</text>
+    <text x="600" y="104" class="table-td-c">সকাল</text>
+    <text x="600" y="122" class="table-td-c" font-weight="bold">১১.০০-১১.৪৫</text>
+
+    <!-- Row 3: ইসলামের ইতিহাস ও সংস্কৃতি -->
+    <rect x="0" y="142" width="670" height="42" fill="#fff" stroke="#000" stroke-width="1" />
+    <line x1="75" y1="142" x2="75" y2="184" stroke="#000" stroke-width="1" />
+    <line x1="390" y1="142" x2="390" y2="184" stroke="#000" stroke-width="1" />
+    <line x1="530" y1="142" x2="530" y2="184" stroke="#000" stroke-width="1" />
+    <text x="37" y="168" class="table-td-c">৩.</text>
+    <text x="90" y="168" class="table-td">ইসলামের ইতিহাস ও সংস্কৃতি ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="460" y="168" class="table-td-c" font-weight="bold" fill="#0e2a20">০৬/০৯/২০২৬</text>
+    <text x="600" y="160" class="table-td-c">দুপুর</text>
+    <text x="600" y="176" class="table-td-c" font-weight="bold">১২.০০-১২.৪৫</text>
+
+    <!-- Row 4: অর্থনীতি, প্রাণিবিদ্যা -->
+    <rect x="0" y="184" width="670" height="52" fill="#fafafa" stroke="#000" stroke-width="1" />
+    <line x1="75" y1="184" x2="75" y2="236" stroke="#000" stroke-width="1" />
+    <line x1="390" y1="184" x2="390" y2="236" stroke="#000" stroke-width="1" />
+    <line x1="530" y1="184" x2="530" y2="236" stroke="#000" stroke-width="1" />
+    <text x="37" y="214" class="table-td-c">৪.</text>
+    <text x="90" y="205" class="table-td">অর্থনীতি ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="90" y="224" class="table-td">প্রাণিবিদ্যা ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="460" y="214" class="table-td-c" font-weight="bold" fill="#0e2a20">০৭/০৯/২০২৬</text>
+    <text x="600" y="205" class="table-td-c">সকাল</text>
+    <text x="600" y="223" class="table-td-c" font-weight="bold">১০.০০-১০.৪৫</text>
+
+    <!-- Row 5: ব্যবস্থাপনা, ভূগোল ও পরিবেশ -->
+    <rect x="0" y="236" width="670" height="52" fill="#fff" stroke="#000" stroke-width="1" />
+    <line x1="75" y1="236" x2="75" y2="288" stroke="#000" stroke-width="1" />
+    <line x1="390" y1="236" x2="390" y2="288" stroke="#000" stroke-width="1" />
+    <line x1="530" y1="236" x2="530" y2="288" stroke="#000" stroke-width="1" />
+    <text x="37" y="266" class="table-td-c">৫.</text>
+    <text x="90" y="257" class="table-td">ব্যবস্থাপনা ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="90" y="276" class="table-td">ভূগোল ও পরিবেশ ৩য় পত্র ও ৪র্থ পত্র</text>
+    <text x="460" y="266" class="table-td-c" font-weight="bold" fill="#0e2a20">০৭/০৯/২০২৬</text>
+    <text x="600" y="257" class="table-td-c">সকাল</text>
+    <text x="600" y="275" class="table-td-c" font-weight="bold">১১.০০-১১.৪৫</text>
+  </g>
+
+  <!-- Signatures Section -->
+  <!-- Left Signature: Principal -->
+  <g transform="translate(180, 890)">
+    <!-- Signature Line / Graphic -->
+    <path d="M -60,-15 Q -40,-40 -20,-10 Q 0,-30 20,-15 Q 40,-5 60,-20" fill="none" stroke="#1e3a8a" stroke-width="2.5" />
+    <text x="0" y="5" font-size="11" fill="#1e3a8a" font-style="italic" text-anchor="middle">৩১/০৮/২০২৬</text>
+    <text x="0" y="24" class="text-sign-name" text-anchor="middle">প্রফেসর ড. মোঃ আব্দুল ওহাব (১৭৬৩৬)</text>
+    <text x="0" y="42" class="text-sign-des" text-anchor="middle">অধ্যক্ষ</text>
+    <text x="0" y="58" class="text-sign-des" text-anchor="middle">সান্তাহার সরকারি কলেজ, বগুড়া।</text>
+  </g>
+
+  <!-- Right Signature: Committee Convener -->
+  <g transform="translate(620, 890)">
+    <!-- Signature Graphic -->
+    <path d="M -50,-18 Q -30,-38 -10,-12 Q 15,-25 45,-15" fill="none" stroke="#1e3a8a" stroke-width="2.5" />
+    <text x="0" y="5" font-size="11" fill="#1e3a8a" font-style="italic" text-anchor="middle">৩১/০৮/২০২৬</text>
+    <text x="0" y="24" class="text-sign-name" text-anchor="middle">আহ্বায়ক</text>
+    <text x="0" y="42" class="text-sign-des" text-anchor="middle">ডিগ্রী পাস ২য় বর্ষ পরীক্ষা কমিটি-২০২৬</text>
+    <text x="0" y="58" class="text-sign-des" text-anchor="middle">সান্তাহার সরকারি কলেজ, বগুড়া।</text>
+  </g>
+
+  <!-- Footer Verification Bar -->
+  <line x1="45" y1="1020" x2="755" y2="1020" stroke="#e2e8f0" stroke-width="1" />
+  <text x="65" y="1045" font-size="10.5" fill="#64748b">কলেজ নোটিশ বোর্ড ডিজিটাল আর্কাইভ | সান্তাহার সরকারি কলেজ শাখা</text>
+  <text x="735" y="1045" font-size="10.5" fill="#64748b" text-anchor="end">ওয়েবসাইট: sgcshibir.bond</text>
+</svg>

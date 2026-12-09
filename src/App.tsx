@@ -1,0 +1,387 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { SiteData, CollegeNotice, NewsItem } from './types';
+import {
+  loadSiteData,
+  checkAdminAuth,
+  setAdminAuth,
+  setSyncedBaseline,
+  saveLocalCacheOnly,
+} from './utils/storage';
+import { subscribeToInfinityFreeSiteData, shouldUseInfinityFreeApi } from './utils/infinityFreeSync';
+import { loadSiteDataFromFirestore } from './utils/firebaseSync';
+import { Header } from './components/Header';
+import { Footer } from './components/Footer';
+import { HomePage } from './components/HomePage';
+import { CollegeNoticePage } from './components/CollegeNoticePage';
+import { AboutPage } from './components/AboutPage';
+import { MissionPage } from './components/MissionPage';
+import { NewsPage } from './components/NewsPage';
+import { ActivitiesPage } from './components/ActivitiesPage';
+import { LeadershipPage } from './components/LeadershipPage';
+import { SupporterFormPage } from './components/SupporterFormPage';
+import { ScholarshipPage } from './components/ScholarshipPage';
+import { ContactPage } from './components/ContactPage';
+import { CustomFormPage } from './components/CustomFormPage';
+import { AdminPanel } from './components/AdminPanel';
+import { AdminLogin } from './components/AdminLogin';
+
+export default function App() {
+  const [siteData, setSiteData] = useState<SiteData>(() => loadSiteData());
+  const [currentPage, setCurrentPage] = useState<string>('home');
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => checkAdminAuth());
+  const [selectedNotice, setSelectedNotice] = useState<CollegeNotice | null>(null);
+  const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
+  const [currentTheme, setCurrentTheme] = useState<string>(() => {
+    return siteData.generalSettings.activeTheme || 'classic-green';
+  });
+
+  // Apply theme to html root
+  useEffect(() => {
+    const active = siteData.generalSettings.activeTheme || currentTheme || 'classic-green';
+    document.documentElement.setAttribute('data-theme', active);
+    localStorage.setItem('sgc_active_theme', active);
+  }, [currentTheme, siteData.generalSettings.activeTheme]);
+
+  // Sync when siteData changes theme
+  useEffect(() => {
+    if (siteData.generalSettings.activeTheme) {
+      setCurrentTheme(siteData.generalSettings.activeTheme);
+      document.documentElement.setAttribute('data-theme', siteData.generalSettings.activeTheme);
+      localStorage.setItem('sgc_active_theme', siteData.generalSettings.activeTheme);
+    }
+  }, [siteData.generalSettings.activeTheme]);
+
+  // Sync data across tabs and storage updates
+  useEffect(() => {
+    const handleUpdate = () => {
+      setSiteData(loadSiteData());
+      setIsAdminLoggedIn(checkAdminAuth());
+    };
+    window.addEventListener('sgc_data_updated', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+      window.removeEventListener('sgc_data_updated', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
+  }, []);
+
+  const currentPageRef = useRef(currentPage);
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  // Cross-device live data synchronization (Firebase Firestore primary for Vercel + optional InfinityFree PHP)
+  useEffect(() => {
+    let cancelled = false;
+    let lastFirestoreFetch = 0;
+
+    const syncFromFirestore = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastFirestoreFetch < 30_000) return;
+      lastFirestoreFetch = now;
+      try {
+        const remoteData = await loadSiteDataFromFirestore(siteData);
+        if (cancelled || !remoteData) return;
+        setSyncedBaseline(remoteData);
+        setSiteData(remoteData);
+        saveLocalCacheOnly(remoteData);
+      } catch (err) {
+        console.warn('Firestore load warning:', err);
+      }
+    };
+
+    syncFromFirestore(true);
+
+    const handleFocus = () => {
+      if (currentPageRef.current !== 'admin') {
+        syncFromFirestore(false);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+
+    // Optional InfinityFree PHP sync ONLY when actually hosted on a PHP server
+    const apiUrl = siteData.infinityFreeConfig?.apiUrl || '/api.php';
+    const unsubscribeInfinity = shouldUseInfinityFreeApi(apiUrl)
+      ? subscribeToInfinityFreeSiteData(
+          apiUrl,
+          (remoteData) => {
+            setSiteData(remoteData);
+            saveLocalCacheOnly(remoteData);
+          },
+          siteData,
+          () => loadSiteData()
+        )
+      : () => {};
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', handleFocus);
+      unsubscribeInfinity();
+    };
+  }, []);
+
+  // Sync routing on load or change (supports clean Vercel paths, hash URLs, and ?news= short links)
+  useEffect(() => {
+    const handleRouteChange = () => {
+      const hash = window.location.hash.replace('#', '');
+      const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+      const searchParams = new URLSearchParams(window.location.search);
+      const newsParam = searchParams.get('news');
+
+      if (newsParam) {
+        const found = (siteData.newsItems || []).find((n) => n.id === newsParam);
+        if (found) {
+          setSelectedNews(found);
+          setCurrentPage('news');
+          return;
+        }
+      }
+
+      if (hash.startsWith('news-') || hash.startsWith('news/')) {
+        const newsId = hash.replace(/^news[-/]/, '');
+        const found = (siteData.newsItems || []).find((n) => n.id === newsId);
+        if (found) {
+          setSelectedNews(found);
+          setCurrentPage('news');
+          return;
+        }
+      }
+
+      if (path.startsWith('news/')) {
+        const newsId = path.replace(/^news\//, '');
+        const found = (siteData.newsItems || []).find((n) => n.id === newsId);
+        if (found) {
+          setSelectedNews(found);
+          setCurrentPage('news');
+          return;
+        }
+      }
+
+      const target = hash || path;
+      if (!target || target === 'home') {
+        setSelectedNews(null);
+        setCurrentPage('home');
+      } else if (target === 'news') {
+        setSelectedNews(null);
+        setCurrentPage('news');
+      } else if (target === 'activities') {
+        setCurrentPage('campus');
+      } else if (target === 'supporter') {
+        setCurrentPage('supporter-form');
+      } else {
+        setCurrentPage(target);
+      }
+    };
+    handleRouteChange();
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('popstate', handleRouteChange);
+    return () => {
+      window.removeEventListener('hashchange', handleRouteChange);
+      window.removeEventListener('popstate', handleRouteChange);
+    };
+  }, [siteData.newsItems]);
+
+  // Dynamic SEO meta tags update based on siteData
+  useEffect(() => {
+    if (siteData.generalSettings.siteTitle) {
+      document.title = siteData.generalSettings.siteTitle;
+    }
+
+    const updateMeta = (selector: string, content: string) => {
+      let tag = document.querySelector(selector);
+      if (tag) {
+        tag.setAttribute('content', content);
+      }
+    };
+
+    if (siteData.generalSettings.metaDescription) {
+      updateMeta('meta[name="description"]', siteData.generalSettings.metaDescription);
+      updateMeta('meta[property="og:description"]', siteData.generalSettings.metaDescription);
+    }
+    if (siteData.generalSettings.metaKeywords) {
+      updateMeta('meta[name="keywords"]', siteData.generalSettings.metaKeywords);
+    }
+    if (siteData.generalSettings.siteTitle) {
+      updateMeta('meta[property="og:title"]', siteData.generalSettings.siteTitle);
+    }
+  }, [siteData]);
+
+  const pushCleanUrl = (nextPath: string) => {
+    try {
+      const currentFull = window.location.pathname + window.location.search;
+      if (currentFull !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
+    } catch {
+      // Fallback safely if history pushState is restricted
+    }
+  };
+
+  const pageToPath = (page: string): string => {
+    if (!page || page === 'home') return '/';
+    if (page === 'campus') return '/activities';
+    if (page === 'supporter-form') return '/supporter';
+    return `/${page.replace(/^\/+/, '')}`;
+  };
+
+  const handleNavigate = (page: string) => {
+    if (page === 'news') {
+      setSelectedNews(null);
+    }
+    setCurrentPage(page);
+    pushCleanUrl(pageToPath(page));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNoticeSelect = (notice: CollegeNotice) => {
+    setSelectedNotice(notice);
+    handleNavigate('college-notice');
+  };
+
+  const handleNewsSelect = (news: NewsItem) => {
+    setSelectedNews(news);
+    setCurrentPage('news');
+    pushCleanUrl(`/news?news=${encodeURIComponent(news.id)}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAdminLogout = () => {
+    setAdminAuth(false);
+    setIsAdminLoggedIn(false);
+    handleNavigate('home');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#faf7f0] text-[#242a26]">
+      {/* Header with Navigation */}
+      <Header
+        settings={siteData.generalSettings}
+        menuItems={siteData.menuItems}
+        currentPage={currentPage}
+        onNavigate={handleNavigate}
+        isAdminLoggedIn={isAdminLoggedIn}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-grow">
+        {currentPage === 'home' && (
+          <HomePage
+            data={siteData}
+            onNavigate={handleNavigate}
+            onSelectNotice={handleNoticeSelect}
+            onSelectNews={handleNewsSelect}
+          />
+        )}
+
+        {currentPage === 'college-notice' && (
+          <CollegeNoticePage
+            notices={siteData.collegeNotices}
+            settings={siteData.generalSettings}
+            onNavigate={handleNavigate}
+            initialSelectedNotice={selectedNotice}
+          />
+        )}
+
+        {currentPage === 'about' && (
+          <AboutPage data={siteData} onNavigate={handleNavigate} />
+        )}
+
+        {currentPage === 'mission' && (
+          <MissionPage data={siteData} onNavigate={handleNavigate} />
+        )}
+
+        {currentPage === 'news' && (
+          <NewsPage
+            newsItems={siteData.newsItems}
+            onNavigate={handleNavigate}
+            initialSelectedNews={selectedNews}
+            onSelectNews={(item) => {
+              setSelectedNews(item);
+              if (item) {
+                pushCleanUrl(`/news?news=${encodeURIComponent(item.id)}`);
+              } else {
+                pushCleanUrl('/news');
+              }
+            }}
+          />
+        )}
+
+        {(currentPage === 'campus' || currentPage === 'activities') && (
+          <ActivitiesPage data={siteData} onNavigate={handleNavigate} />
+        )}
+
+        {currentPage === 'leadership' && (
+          <LeadershipPage data={siteData} onNavigate={handleNavigate} />
+        )}
+
+        {(currentPage === 'supporter-form' || currentPage === 'supporter') && (
+          <SupporterFormPage
+            data={siteData}
+            onNavigate={handleNavigate}
+            onFormSubmitted={() => {
+              setSiteData(loadSiteData());
+            }}
+          />
+        )}
+
+        {currentPage === 'scholarship' && (
+          <ScholarshipPage
+            data={siteData}
+            onNavigate={handleNavigate}
+            onFormSubmitted={() => {
+              setSiteData(loadSiteData());
+            }}
+          />
+        )}
+
+        {currentPage === 'contact' && (
+          <ContactPage data={siteData} onNavigate={handleNavigate} />
+        )}
+
+        {(currentPage === 'event-forms' ||
+          currentPage.startsWith('form-') ||
+          currentPage.startsWith('form:') ||
+          (siteData.customForms || []).some(
+            (f) => f.id === currentPage || f.id === currentPage.replace('form-', '')
+          )) && (
+          <CustomFormPage
+            forms={siteData.customForms || []}
+            activeFormId={
+              currentPage === 'event-forms'
+                ? null
+                : (siteData.customForms || []).find(
+                    (f) => f.id === currentPage || f.id === currentPage.replace('form-', '')
+                  )?.id || null
+            }
+            onNavigateHome={() => handleNavigate('home')}
+            onSelectForm={(formId) => handleNavigate(formId)}
+          />
+        )}
+
+        {currentPage === 'admin' &&
+          (isAdminLoggedIn ? (
+            <AdminPanel
+              data={siteData}
+              onDataChange={(newData) => setSiteData(newData)}
+              onNavigate={handleNavigate}
+              onLogout={handleAdminLogout}
+            />
+          ) : (
+            <AdminLogin
+              onSuccess={() => {
+                setIsAdminLoggedIn(true);
+              }}
+              onCancel={() => handleNavigate('home')}
+            />
+          ))}
+      </main>
+
+      {/* Footer */}
+      <Footer
+        settings={siteData.generalSettings}
+        footerLinks={siteData.footerLinks}
+        onNavigate={handleNavigate}
+      />
+    </div>
+  );
+}

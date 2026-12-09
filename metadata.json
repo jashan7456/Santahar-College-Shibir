@@ -1,0 +1,6 @@
+{
+  "name": "Santahar Govt College Shibir",
+  "description": "সান্তাহার সরকারি কলেজ শাখা — বাংলাদেশ ইসলামী ছাত্রশিবির এর অফিসিয়াল পূর্ণাঙ্গ ওয়েবসাইট ও কলেজ নোটিশ বোর্ড।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
