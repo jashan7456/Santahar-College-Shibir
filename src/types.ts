@@ -25,13 +25,16 @@ export interface GeneralSettings {
 
 export interface HeroSlide {
   id: string;
-  eyebrow: string;
-  title: string;
-  accentText: string;
-  desc: string;
+  imageUrl?: string;
+  altText?: string;
+  targetLink?: string;
+  eyebrow?: string;
+  title?: string;
+  accentText?: string;
+  desc?: string;
   foundedBadge?: string;
-  btn1Text: string;
-  btn1Link: string;
+  btn1Text?: string;
+  btn1Link?: string;
   btn2Text?: string;
   btn2Link?: string;
 }

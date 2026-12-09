@@ -22,6 +22,13 @@ export function saveLocalCacheOnly(data: SiteData): void {
     try {
       const lightweight: SiteData = {
         ...data,
+        heroSlides: (data.heroSlides || []).map((s, idx) => ({
+          ...s,
+          imageUrl:
+            s.imageUrl && s.imageUrl.startsWith('data:') && s.imageUrl.length > 90000
+              ? `/images/hero-banner-${(idx % 2) + 1}.svg`
+              : s.imageUrl,
+        })),
         collegeNotices: (data.collegeNotices || []).map((n) => ({
           ...n,
           attachments: (n.attachments || []).map((a) => {
@@ -99,7 +106,15 @@ export function loadSiteData(): SiteData {
         ...initialSiteData.presidentInfo,
         ...(parsed.presidentInfo || {}),
       },
-      heroSlides: parsed.heroSlides || initialSiteData.heroSlides,
+      heroSlides: (() => {
+        const rawSlides = Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
+          ? parsed.heroSlides
+          : initialSiteData.heroSlides;
+        return rawSlides.map((s: any, idx: number) => ({
+          ...s,
+          imageUrl: s.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`,
+        }));
+      })(),
       collegeNotices: (() => {
         if (!Array.isArray(parsed.collegeNotices)) {
           return [];

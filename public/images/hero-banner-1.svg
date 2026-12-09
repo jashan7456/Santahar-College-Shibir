@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 312" width="1640" height="624" role="img" aria-label="বাংলাদেশ ইসলামী ছাত্রশিবির, সান্তাহার সরকারি কলেজ শাখা">
+  <defs>
+    <linearGradient id="bg1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a241a"/>
+      <stop offset="55%" stop-color="#12432f"/>
+      <stop offset="100%" stop-color="#0d3223"/>
+    </linearGradient>
+    <linearGradient id="goldLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c89b3c" stop-opacity="0"/>
+      <stop offset="20%" stop-color="#c89b3c" stop-opacity="0.9"/>
+      <stop offset="80%" stop-color="#e3ba60" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#c89b3c" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid1" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#c89b3c" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="820" height="312" fill="url(#bg1)"/>
+  <rect width="820" height="312" fill="url(#grid1)"/>
+
+  <!-- Subtle architectural border framing -->
+  <rect x="16" y="16" width="788" height="280" fill="none" stroke="#c89b3c" stroke-opacity="0.35" stroke-width="1.2"/>
+  <rect x="22" y="22" width="776" height="268" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.8"/>
+
+  <!-- Geometric crescent & crest ornament on right -->
+  <g transform="translate(655, 156)">
+    <circle cx="0" cy="0" r="88" fill="#0e2a20" stroke="#c89b3c" stroke-opacity="0.4" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="76" fill="none" stroke="#c89b3c" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="4 4"/>
+    <circle cx="0" cy="0" r="46" fill="#12432f" stroke="#e3ba60" stroke-width="2"/>
+    <path d="M -8 -24 A 24 24 0 1 0 -8 24 A 19 19 0 1 1 -8 -24 Z" fill="#e3ba60"/>
+    <polygon points="10,-6 13,2 21,2 15,7 17,15 10,10 3,15 5,7 -1,2 7,2" fill="#ffffff"/>
+  </g>
+
+  <!-- Main Institutional Typography -->
+  <text x="58" y="88" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="14" font-weight="600" fill="#e3ba60" letter-spacing="0.5">
+    বিসমিল্লাহির রাহমানির রাহিম · প্রতিষ্ঠাকাল ৬ ফেব্রুয়ারি ১৯৭৭
+  </text>
+
+  <text x="58" y="142" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="34" font-weight="800" fill="#ffffff">
+    বাংলাদেশ ইসলামী ছাত্রশিবির
+  </text>
+
+  <text x="58" y="186" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="24" font-weight="700" fill="#e3ba60">
+    সান্তাহার সরকারি কলেজ শাখা
+  </text>
+
+  <rect x="58" y="205" width="440" height="2" fill="url(#goldLine)"/>
+
+  <text x="58" y="236" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="15" font-weight="500" fill="#e5efe8" opacity="0.92">
+    নৈতিকতা, মেধা বিকাশ ও আদর্শ শিক্ষার্থী সমাজ গঠনে নিবেদিত
+  </text>
+
+  <text x="58" y="264" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="600" fill="#c89b3c" letter-spacing="1.2">
+    SANTAHAR GOVT. COLLEGE BRANCH · ADAMDEEGHI, BOGURA · SGCSHIBIR.BOND
+  </text>
+</svg>

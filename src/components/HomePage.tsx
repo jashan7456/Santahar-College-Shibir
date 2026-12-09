@@ -139,98 +139,130 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
+  // Ensure active slide index stays in bounds if slides are added/removed
+  useEffect(() => {
+    if (slides.length > 0 && currentSlide >= slides.length) {
+      setCurrentSlide(0);
+    }
+  }, [slides.length, currentSlide]);
+
+  const handleBannerClick = (targetLink?: string) => {
+    if (!targetLink || targetLink === 'none') return;
+    if (/^https?:\/\//i.test(targetLink)) {
+      return;
+    }
+    onNavigate(targetLink);
+  };
+
   return (
     <div>
-      {/* ===================== হিরো স্লাইডার সেকশন ===================== */}
+      {/* ===================== ফেসবুক কভার সাইজ হিরো ব্যানার স্লাইডার (820 × 312) ===================== */}
       <section
         id="home"
-        className="hero select-none"
-        style={{ padding: 0 }}
+        className="hero-banner-section bg-[#f1ece0]/60 border-b border-[#dcd4c0] select-none"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {slides.map((slide, idx) => {
-          const eyebrow = slide.eyebrow;
-          const title = slide.title;
-          const desc = slide.desc;
-          const btn1Text = slide.btn1Text;
-          const btn2Text = slide.btn2Text || '';
-
-          return (
+        <div className="max-w-[1180px] mx-auto sm:px-5 sm:py-4">
+          <div className="relative w-full aspect-[820/312] overflow-hidden bg-[#0c2a1f] sm:rounded-sm sm:border sm:border-[#dcd4c0] shadow-xs group">
             <div
-              key={slide.id || idx}
-              className={`hero-slide ${idx === currentSlide ? 'active' : ''}`}
+              className="flex h-full w-full transition-transform duration-500 ease-out"
+              style={{ transform: `translateX(-${currentSlide * 100}%)` }}
             >
-              <div className="wrap">
-                <div className="hero-content">
-                  <span className="hero-eyebrow">{eyebrow}</span>
-                  <h1 className="hero-title">
-                    {slide.accentText && title.includes(slide.accentText) ? (
-                      <>
-                        {title.substring(0, title.indexOf(slide.accentText))}
-                        <span className="accent">{slide.accentText}</span>
-                        {title.substring(title.indexOf(slide.accentText) + slide.accentText.length)}
-                      </>
-                    ) : (
-                      title
-                    )}
-                  </h1>
-                  <p className="hero-desc">{desc}</p>
-                  {slide.foundedBadge && (
-                    <div className="hero-founded">{slide.foundedBadge}</div>
-                  )}
-                  <div className="hero-actions flex flex-col sm:flex-row gap-2.5 sm:gap-3.5 items-stretch sm:items-center">
-                    <button
-                      onClick={() => onNavigate(slide.btn1Link || 'about')}
-                      className="btn btn-gold text-sm sm:text-base py-2.5 sm:py-3 px-5 sm:px-6 w-full sm:w-auto text-center justify-center cursor-pointer"
-                    >
-                      {btn1Text}
-                    </button>
-                    {btn2Text && (
-                      <button
-                        onClick={() => onNavigate(slide.btn2Link || 'news')}
-                        className="btn text-sm sm:text-base py-2.5 sm:py-3 px-5 sm:px-6 w-full sm:w-auto text-center justify-center cursor-pointer"
-                        style={{ border: '1.5px solid #fff', color: '#fff' }}
+              {slides.map((slide, idx) => {
+                const bannerSrc =
+                  slide.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`;
+                const altLabel =
+                  slide.altText ||
+                  slide.title ||
+                  'বাংলাদেশ ইসলামী ছাত্রশিবির, সান্তাহার সরকারি কলেজ শাখা';
+                const target = slide.targetLink;
+                const isExternal = Boolean(target && /^https?:\/\//i.test(target));
+                const isInternal = Boolean(target && target !== 'none' && !isExternal);
+
+                const imgElement = (
+                  <img
+                    src={bannerSrc}
+                    alt={altLabel}
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    className="w-full h-full object-cover block"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      const fallbackSrc = `/images/hero-banner-${(idx % 2) + 1}.svg`;
+                      if (!img.src.endsWith(fallbackSrc)) {
+                        img.src = fallbackSrc;
+                      }
+                    }}
+                  />
+                );
+
+                return (
+                  <div
+                    key={slide.id || idx}
+                    className="w-full h-full flex-none relative overflow-hidden"
+                  >
+                    {isExternal ? (
+                      <a
+                        href={target}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block w-full h-full cursor-pointer"
+                        aria-label={altLabel}
                       >
-                        {btn2Text}
+                        {imgElement}
+                      </a>
+                    ) : isInternal ? (
+                      <button
+                        type="button"
+                        onClick={() => handleBannerClick(target)}
+                        className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer"
+                        aria-label={altLabel}
+                      >
+                        {imgElement}
                       </button>
+                    ) : (
+                      imgElement
                     )}
                   </div>
-                </div>
-              </div>
+                );
+              })}
             </div>
-          );
-        })}
 
-        {slides.length > 1 && (
-          <>
-            <div
-              className="hero-nav prev"
-              onClick={() => changeSlide(-1)}
-              role="button"
-              aria-label="Previous Slide"
-            >
-              ‹
-            </div>
-            <div
-              className="hero-nav next"
-              onClick={() => changeSlide(1)}
-              role="button"
-              aria-label="Next Slide"
-            >
-              ›
-            </div>
-            <div className="hero-dots">
-              {slides.map((_, idx) => (
-                <span
-                  key={idx}
-                  className={idx === currentSlide ? 'active' : ''}
-                  onClick={() => goSlide(idx)}
-                />
-              ))}
-            </div>
-          </>
-        )}
+            {slides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => changeSlide(-1)}
+                  aria-label="পূর্ববর্তী ব্যানার"
+                  className="hero-banner-arrow left-2 sm:left-3.5"
+                >
+                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => changeSlide(1)}
+                  aria-label="পরবর্তী ব্যানার"
+                  className="hero-banner-arrow right-2 sm:right-3.5"
+                >
+                  <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                </button>
+
+                <div className="hero-dots" aria-label="ব্যানার স্লাইডার সূচক">
+                  {slides.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`ব্যানার ${idx + 1}`}
+                      className={idx === currentSlide ? 'active' : ''}
+                      onClick={() => goSlide(idx)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* ===================== কলেজ নোটিশ সেকশন ===================== */}

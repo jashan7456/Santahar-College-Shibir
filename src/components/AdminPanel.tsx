@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   SiteData,
   CollegeNotice,
@@ -91,6 +91,7 @@ import {
 } from 'lucide-react';
 import { AdminFormsManager } from './AdminFormsManager';
 import { NewsImageCropModal } from './NewsImageCropModal';
+import { HeroBannerCropModal } from './HeroBannerCropModal';
 import { NewsRichTextEditor } from './NewsRichTextEditor';
 import {
   formatNewsContentToHtml,
@@ -869,7 +870,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     showSavedAlert();
   };
 
-  // ----------------- Hero Slides -----------------
+  // ----------------- Hero Cover Banners Slider -----------------
+  const [heroBannerCropState, setHeroBannerCropState] = useState<{
+    src: string;
+    targetIndex: number | null;
+  } | null>(null);
+  const heroBannerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingBannerTargetRef = useRef<number | null>(null);
+
   const handleUpdateSlide = (index: number, field: string, val: string) => {
     const newSlides = [...data.heroSlides];
     newSlides[index] = { ...newSlides[index], [field]: val };
@@ -879,20 +887,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     showSavedAlert();
   };
 
-  const handleAddSlide = () => {
+  const handleTriggerBannerUpload = (targetIndex: number | null) => {
+    pendingBannerTargetRef.current = targetIndex;
+    if (heroBannerFileInputRef.current) {
+      heroBannerFileInputRef.current.value = '';
+      heroBannerFileInputRef.current.click();
+    }
+  };
+
+  const handleHeroBannerFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        setHeroBannerCropState({
+          src: reader.result,
+          targetIndex: pendingBannerTargetRef.current,
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleBannerCropComplete = (croppedBannerDataUrl: string) => {
+    if (!heroBannerCropState) return;
+    const { targetIndex } = heroBannerCropState;
+
+    if (targetIndex === null) {
+      const nextIndex = (data.heroSlides || []).length + 1;
+      const newSlide: HeroSlide = {
+        id: 'slide-' + Date.now(),
+        imageUrl: croppedBannerDataUrl,
+        altText: `সান্তাহার সরকারি কলেজ ছাত্রশিবির ব্যানার #${nextIndex}`,
+        targetLink: 'none',
+      };
+      const updated = { ...data, heroSlides: [...(data.heroSlides || []), newSlide] };
+      onDataChange(updated);
+      saveSiteData(updated);
+    } else {
+      const newSlides = [...(data.heroSlides || [])];
+      newSlides[targetIndex] = {
+        ...newSlides[targetIndex],
+        imageUrl: croppedBannerDataUrl,
+      };
+      const updated = { ...data, heroSlides: newSlides };
+      onDataChange(updated);
+      saveSiteData(updated);
+    }
+
+    setHeroBannerCropState(null);
+    showSavedAlert();
+  };
+
+  const handleAddStarterSlide = () => {
+    const idx = (data.heroSlides || []).length;
     const newSlide: HeroSlide = {
       id: 'slide-' + Date.now(),
-      eyebrow: 'নতুন স্লাইড',
-      title: 'সান্তাহার সরকারি কলেজ ছাত্রশিবির',
-      accentText: 'ছাত্রশিবির',
-      desc: 'শিক্ষার্থীদের নৈতিকতা ও শিক্ষার মান উন্নয়নে আমাদের নিরন্তর প্রচেষ্টা।',
-      foundedBadge: '🕌 জাতীয়ভাবে প্রতিষ্ঠাকাল — ৬ ফেব্রুয়ারি, ১৯৭৭',
-      btn1Text: 'বিস্তারিত জানুন',
-      btn1Link: 'about',
-      btn2Text: 'নোটিশ বোর্ড',
-      btn2Link: 'college-notice',
+      imageUrl: `/images/hero-banner-${(idx % 2) + 1}.svg`,
+      altText: `সান্তাহার সরকারি কলেজ ছাত্রশিবির ব্যানার #${idx + 1}`,
+      targetLink: 'none',
     };
-    const updated = { ...data, heroSlides: [...data.heroSlides, newSlide] };
+    const updated = { ...data, heroSlides: [...(data.heroSlides || []), newSlide] };
     onDataChange(updated);
     saveSiteData(updated);
     showSavedAlert();
@@ -1507,8 +1564,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       items: [
         {
           id: 'slides',
-          label: 'হিরো স্লাইডার',
-          shortDesc: 'ওয়েবসাইট হোমপেজের প্রধান ব্যানার স্লাইড ও ছবি',
+          label: 'হিরো ব্যানার স্লাইডার',
+          shortDesc: 'Facebook কভার সাইজ (৮২০×৩১২) ব্যানার আপলোড, ক্রপ ও স্লাইডার নিয়ন্ত্রণ',
           icon: ImageIcon,
           badge: data.heroSlides?.length || 0,
           badgeColor: 'bg-slate-100 text-slate-700',
@@ -3886,186 +3943,165 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           />
         )}
 
-        {/* ================= TAB 2: Hero Slides ================= */}
+        {/* ================= TAB 2: Hero Cover Banner Slider ================= */}
         {activeTab === 'slides' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            {/* Hidden shared file input for hero banner uploads */}
+            <input
+              ref={heroBannerFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleHeroBannerFileSelected}
+              className="hidden"
+            />
+
+            <div className="bg-white border border-[#dcd4c0] p-5 rounded-sm shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h3 className="text-lg font-bold text-[#12432f]">
-                  হোমপেজ হিরো স্লাইডার ব্যবস্থাপনা
+                  হোমপেজ ব্যানার স্লাইডার (Facebook পেজ কভার সাইজ — ৮২০ × ৩১২)
                 </h3>
-                <p className="text-xs text-gray-500">
-                  হোমপেজের বড় ব্যানার স্লাইডগুলোর শিরোনাম, বিবরণ ও বাটন নিয়ন্ত্রণ করুন
+                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                  যেকোনো বড় বা ভিন্ন সাইজের ছবি আপলোড করলে স্বয়ংক্রিয়ভাবে ক্রপ এডিটর ওপেন হবে — সেখান থেকে <strong>৮২০ × ৩১২</strong> কভার ফ্রেমে ঠিক করে সেভ করতে পারবেন।
                 </p>
               </div>
-              <button
-                onClick={handleAddSlide}
-                className="btn btn-gold text-xs py-2 px-3.5 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>নতুন স্লাইড যোগ করুন</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleTriggerBannerUpload(null)}
+                  className="btn btn-gold text-xs py-2.5 px-4 flex items-center gap-1.5"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>নতুন ব্যানার আপলোড ও যোগ করুন</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddStarterSlide}
+                  className="btn btn-outline text-xs py-2 px-3 flex items-center gap-1"
+                  title="ডিফল্ট ডিজাইন করা ব্যানার স্লট যোগ করুন"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>খালি স্লাইড</span>
+                </button>
+              </div>
             </div>
 
-            {data.heroSlides.map((slide, idx) => (
-              <div
-                key={slide.id || idx}
-                className="bg-white border border-[#dcd4c0] p-6 rounded-sm relative shadow-xs"
-              >
-                <div className="flex items-center justify-between mb-4 border-b border-[#dcd4c0] pb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded">
-                      স্লাইড নম্বর #{idx + 1}
-                    </span>
-                    <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded border border-gray-200">
+            {data.heroSlides.map((slide, idx) => {
+              const previewSrc =
+                slide.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`;
+              return (
+                <div
+                  key={slide.id || idx}
+                  className="bg-white border border-[#dcd4c0] p-5 rounded-sm relative shadow-xs space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dcd4c0] pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold bg-emerald-100 text-emerald-900 px-2.5 py-1 rounded">
+                        ব্যানার #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded border border-gray-200">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveSlide(idx, 'up')}
+                          className="p-1 rounded text-gray-700 hover:bg-white hover:text-emerald-800 disabled:text-gray-300 disabled:cursor-not-allowed"
+                          title="আগে নিন"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === data.heroSlides.length - 1}
+                          onClick={() => handleMoveSlide(idx, 'down')}
+                          className="p-1 rounded text-gray-700 hover:bg-white hover:text-emerald-800 disabled:text-gray-300 disabled:cursor-not-allowed"
+                          title="পরে নিন"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={idx === 0}
-                        onClick={() => handleMoveSlide(idx, 'up')}
-                        className="p-1 rounded text-gray-700 hover:bg-white hover:text-emerald-800 disabled:text-gray-300 disabled:cursor-not-allowed"
-                        title="উপরে নিন"
+                        onClick={() => handleTriggerBannerUpload(idx)}
+                        className="px-3 py-1.5 rounded text-xs font-bold bg-[#12432f] hover:bg-[#195a40] text-white flex items-center gap-1.5 cursor-pointer"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>নতুন ছবি আপলোড ও ক্রপ</span>
                       </button>
+
                       <button
                         type="button"
-                        disabled={idx === data.heroSlides.length - 1}
-                        onClick={() => handleMoveSlide(idx, 'down')}
-                        className="p-1 rounded text-gray-700 hover:bg-white hover:text-emerald-800 disabled:text-gray-300 disabled:cursor-not-allowed"
-                        title="নিচে নিন"
+                        onClick={() =>
+                          setHeroBannerCropState({ src: previewSrc, targetIndex: idx })
+                        }
+                        className="px-2.5 py-1.5 rounded text-xs font-bold border border-[#12432f] text-[#12432f] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
+                        title="বর্তমান ব্যানার পুনরায় ক্রপ করুন"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <Crop className="w-3.5 h-3.5" />
+                        <span>আবার ক্রপ করুন</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSlide(idx)}
+                        className="px-2.5 py-1.5 rounded text-xs text-red-600 hover:bg-red-50 flex items-center gap-1 font-semibold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>মুছুন</span>
                       </button>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleDeleteSlide(idx)}
-                    className="text-xs text-red-600 hover:text-red-800 flex items-center gap-1 font-semibold"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> মুছে ফেলুন
-                  </button>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      আইব্রো / টপ ট্যাগ
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.eyebrow}
-                      onChange={(e) => handleUpdateSlide(idx, 'eyebrow', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
+                  {/* Live 820x312 Facebook Cover Preview */}
+                  <div className="border border-[#dcd4c0] rounded-xs overflow-hidden bg-[#0c2a1f]">
+                    <img
+                      src={previewSrc}
+                      alt={slide.altText || `ব্যানার ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className="w-full aspect-[820/312] object-cover block"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      হাইলাইট শব্দ (সোনালী রঙের জন্য)
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.accentText}
-                      onChange={(e) => handleUpdateSlide(idx, 'accentText', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      মূল শিরোনাম *
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.title}
-                      onChange={(e) => handleUpdateSlide(idx, 'title', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      প্রতিষ্ঠাকালীন ব্যাজ (Foundation Badge)
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.foundedBadge || ''}
-                      onChange={(e) => handleUpdateSlide(idx, 'foundedBadge', e.target.value)}
-                      placeholder="🕌 জাতীয়ভাবে প্রতিষ্ঠাকাল — ৬ ফেব্রুয়ারি, ১৯৭৭"
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      বিবরণ টেক্সট
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={slide.desc}
-                      onChange={(e) => handleUpdateSlide(idx, 'desc', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      ১ম বাটন টেক্সট
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.btn1Text}
-                      onChange={(e) => handleUpdateSlide(idx, 'btn1Text', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      ১ম বাটন লিংক / গন্তব্য পেজ
-                    </label>
-                    <select
-                      value={slide.btn1Link || 'about'}
-                      onChange={(e) => handleUpdateSlide(idx, 'btn1Link', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs bg-white"
-                    >
-                      <option value="about">পরিচিতি পেজ (About)</option>
-                      <option value="college-notice">কলেজ নোটিশ (Notice)</option>
-                      <option value="member-form">সমর্থক ফরম (Supporter)</option>
-                      <option value="scholarship">শিক্ষাবৃত্তি ফরম (Scholarship)</option>
-                      <option value="mission">৫ দফা কর্মসূচি (Mission)</option>
-                      <option value="leadership">সভাপতির বাণী (President)</option>
-                      <option value="committee">কমিটি তালিকা (Committee)</option>
-                      <option value="contact">যোগাযোগ পেজ (Contact)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      ২য় বাটন টেক্সট
-                    </label>
-                    <input
-                      type="text"
-                      value={slide.btn2Text || ''}
-                      onChange={(e) => handleUpdateSlide(idx, 'btn2Text', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      ২য় বাটন লিংক / গন্তব্য পেজ
-                    </label>
-                    <select
-                      value={slide.btn2Link || 'college-notice'}
-                      onChange={(e) => handleUpdateSlide(idx, 'btn2Link', e.target.value)}
-                      className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs bg-white"
-                    >
-                      <option value="college-notice">কলেজ নোটিশ (Notice)</option>
-                      <option value="about">পরিচিতি পেজ (About)</option>
-                      <option value="member-form">সমর্থক ফরম (Supporter)</option>
-                      <option value="scholarship">শিক্ষাবৃত্তি ফরম (Scholarship)</option>
-                      <option value="mission">৫ দফা কর্মসূচি (Mission)</option>
-                      <option value="leadership">সভাপতির বাণী (President)</option>
-                      <option value="committee">কমিটি তালিকা (Committee)</option>
-                      <option value="contact">যোগাযোগ পেজ (Contact)</option>
-                    </select>
+
+                  {/* Optional Accessibility Label & Click Destination */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">
+                        ব্যানারের নাম / বিবরণ (Alt Text — স্ক্রিনে দেখাবে না)
+                      </label>
+                      <input
+                        type="text"
+                        value={slide.altText || ''}
+                        onChange={(e) => handleUpdateSlide(idx, 'altText', e.target.value)}
+                        placeholder="যেমন: নবীনবরণ ২০২৬ কভার ব্যানার"
+                        className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">
+                        ব্যানারে ক্লিক করলে যে পেজে যাবে (ঐচ্ছিক)
+                      </label>
+                      <select
+                        value={slide.targetLink || 'none'}
+                        onChange={(e) => handleUpdateSlide(idx, 'targetLink', e.target.value)}
+                        className="w-full px-3 py-2 border border-[#dcd4c0] text-sm rounded-xs bg-white"
+                      >
+                        <option value="none">কোনো লিংক নয় (শুধু ব্যানার দেখাবে)</option>
+                        <option value="college-notice">কলেজ নোটিশ (Notice Board)</option>
+                        <option value="news">সংবাদ ও কার্যক্রম (News)</option>
+                        <option value="about">পরিচিতি ও ইতিহাস (About)</option>
+                        <option value="supporter-form">সমর্থক ফরম (Supporter Form)</option>
+                        <option value="scholarship">শিক্ষাবৃত্তি আবেদন (Scholarship)</option>
+                        <option value="mission">৫ দফা কর্মসূচি (Mission)</option>
+                        <option value="leadership">সাংগঠনিক কাঠামো (Leadership)</option>
+                        <option value="event-forms">ইভেন্ট ফরম সমূহ (Event Forms)</option>
+                        <option value="contact">যোগাযোগ পেজ (Contact)</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -7040,6 +7076,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           }));
           setCropModalSrc(null);
         }}
+      />
+
+      {/* হিরো কভার ব্যানার (Facebook 820×312) ক্রপ করার পপআপ মডাল */}
+      <HeroBannerCropModal
+        isOpen={!!heroBannerCropState}
+        imageSrc={heroBannerCropState?.src || ''}
+        onCancel={() => setHeroBannerCropState(null)}
+        onComplete={handleBannerCropComplete}
       />
     </div>
   );

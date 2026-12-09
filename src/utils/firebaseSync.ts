@@ -20,6 +20,7 @@ import {
   ScholarshipSubmission,
   ContactMessage,
   NoticeAttachment,
+  HeroSlide,
 } from '../types';
 import { sortItemsByDate } from './dateUtils';
 
@@ -104,6 +105,16 @@ async function compressImageDataUrlIfLarge(
 function sanitizeDocId(rawId: string): string {
   const cleaned = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 110);
   return cleaned || `doc_${Date.now()}`;
+}
+
+function shortContentHash(str: string): string {
+  let hash = 2166136261;
+  const step = Math.max(1, Math.floor(str.length / 256));
+  for (let i = 0; i < str.length; i += step) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
 }
 
 /**
@@ -269,10 +280,44 @@ function buildSettingsPayload(data: SiteData): Record<string, any> {
   });
 }
 
+async function prepareHeroSlidesForFirestore(slides: HeroSlide[] = []): Promise<HeroSlide[]> {
+  return Promise.all(
+    slides.map(async (slide, idx) => {
+      const imgUrl = slide.imageUrl || '';
+      if (imgUrl && imgUrl.startsWith('data:image/') && imgUrl.length > 80_000) {
+        const processed = await compressImageDataUrlIfLarge(imgUrl, MAX_INLINE_DATA_CHARS);
+        const fileId = `hb_${sanitizeDocId(slide.id || String(idx))}_${shortContentHash(processed)}`;
+        const chunkPointer = await uploadAttachmentChunks(fileId, processed);
+        return stripUndefined({ ...slide, imageUrl: chunkPointer });
+      }
+      return stripUndefined(slide);
+    })
+  );
+}
+
+async function resolveHeroSlidesFromFirestore(slides: HeroSlide[] = []): Promise<HeroSlide[]> {
+  const defaults = ['/images/hero-banner-1.svg', '/images/hero-banner-2.svg'];
+  return Promise.all(
+    slides.map(async (slide, idx) => {
+      let resolvedImg = slide.imageUrl || '';
+      if (resolvedImg.startsWith('chunked://')) {
+        resolvedImg = await resolveChunkedUrl(resolvedImg);
+      } else if (!resolvedImg) {
+        resolvedImg = defaults[idx % defaults.length];
+      }
+      return {
+        ...slide,
+        imageUrl: resolvedImg,
+      };
+    })
+  );
+}
+
 export async function syncSiteSettingsToFirestore(data: SiteData): Promise<void> {
   const path = `site_settings/${SETTINGS_DOC_ID}`;
   try {
-    // Compress any oversized base64 images inside settings
+    // Compress any oversized base64 images inside settings & chunk large hero cover banners
+    const compressedHeroSlides = await prepareHeroSlidesForFirestore(data.heroSlides || []);
     const compressedPresident = {
       ...data.presidentInfo,
       photoUrl: await compressImageDataUrlIfLarge(data.presidentInfo.photoUrl || '', 250_000),
@@ -286,6 +331,7 @@ export async function syncSiteSettingsToFirestore(data: SiteData): Promise<void>
 
     const payload = buildSettingsPayload({
       ...data,
+      heroSlides: compressedHeroSlides,
       presidentInfo: compressedPresident,
       committeeMembers: compressedMembers,
     });
@@ -590,6 +636,11 @@ export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<Sit
     const scholarshipSubmissions = scholarshipsSnap.docs.map((d) => d.data() as ScholarshipSubmission);
     const contactMessages = messagesSnap.docs.map((d) => d.data() as ContactMessage);
 
+    const rawHeroSlides = Array.isArray(settingsData.heroSlides)
+      ? (settingsData.heroSlides as HeroSlide[])
+      : fallback.heroSlides;
+    const resolvedHeroSlides = await resolveHeroSlidesFromFirestore(rawHeroSlides);
+
     return {
       ...fallback,
       generalSettings: {
@@ -608,9 +659,7 @@ export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<Sit
         ...fallback.presidentInfo,
         ...(settingsData.presidentInfo || {}),
       },
-      heroSlides: Array.isArray(settingsData.heroSlides)
-        ? settingsData.heroSlides
-        : fallback.heroSlides,
+      heroSlides: resolvedHeroSlides,
       campusTabs: Array.isArray(settingsData.campusTabs)
         ? settingsData.campusTabs
         : fallback.campusTabs,

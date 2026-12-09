@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 312" width="1640" height="624" role="img" aria-label="সান্তাহার সরকারি কলেজ নোটিশ, শিক্ষাবৃত্তি ও শিক্ষার্থী সেবা">
+  <defs>
+    <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d3223"/>
+      <stop offset="50%" stop-color="#0a241a"/>
+      <stop offset="100%" stop-color="#174f38"/>
+    </linearGradient>
+    <pattern id="grid2" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="1" fill="#e3ba60" fill-opacity="0.16"/>
+    </pattern>
+  </defs>
+
+  <rect width="820" height="312" fill="url(#bg2)"/>
+  <rect width="820" height="312" fill="url(#grid2)"/>
+
+  <!-- Gold top & bottom hairline bands -->
+  <rect x="0" y="0" width="820" height="4" fill="#c89b3c"/>
+  <rect x="0" y="308" width="820" height="4" fill="#c89b3c"/>
+  <rect x="20" y="20" width="780" height="272" fill="none" stroke="#c89b3c" stroke-opacity="0.3" stroke-width="1"/>
+
+  <!-- Left decorative shield -->
+  <g transform="translate(132, 156)">
+    <rect x="-56" y="-56" width="112" height="112" rx="14" fill="#12432f" stroke="#c89b3c" stroke-width="1.8"/>
+    <path d="M 0 -34 L 28 -22 L 28 4 C 28 22 0 36 0 36 C 0 36 -28 22 -28 4 L -28 -22 Z" fill="#0a241a" stroke="#e3ba60" stroke-width="2"/>
+    <path d="M -12 2 L -3 11 L 14 -8" fill="none" stroke="#e3ba60" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Right-side clear editorial copy -->
+  <text x="226" y="88" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="14" font-weight="600" fill="#e3ba60">
+    কলেজ নোটিশ · শিক্ষাবৃত্তি · ক্যারিয়ার গাইডলাইন
+  </text>
+
+  <text x="226" y="138" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="31" font-weight="800" fill="#ffffff">
+    সান্তাহার সরকারি কলেজ তথ্য ও সেবা পোর্টাল
+  </text>
+
+  <text x="226" y="178" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="18" font-weight="600" fill="#d1fae5">
+    এইচএসসি, ডিগ্রি (পাস) ও অনার্স শিক্ষার্থীদের সকল প্রাতিষ্ঠানিক আপডেট
+  </text>
+
+  <line x1="226" y1="202" x2="740" y2="202" stroke="#c89b3c" stroke-opacity="0.45" stroke-width="1.2"/>
+
+  <text x="226" y="236" font-family="'Noto Serif Bengali', 'SolaimanLipi', serif" font-size="15" font-weight="500" fill="#f4e9d2">
+    দাওয়াত · সংগঠন · প্রশিক্ষণ · ইসলামী শিক্ষা আন্দোলন ও ছাত্রকল্যাণ
+  </text>
+
+  <text x="226" y="264" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="600" fill="#c89b3c" letter-spacing="1">
+    OFFICIAL STUDENT PORTAL · SANTAHAR GOVT. COLLEGE
+  </text>
+</svg>
