@@ -416,6 +416,22 @@ export async function saveNewsToFirestore(news: NewsItem): Promise<void> {
   }
 }
 
+export async function fetchNewsByIdFromFirestore(newsId: string): Promise<NewsItem | null> {
+  const safeId = sanitizeDocId(newsId);
+  const path = `news_items/${safeId}`;
+  try {
+    const snap = await getDoc(doc(db, 'news_items', safeId));
+    if (!snap.exists()) return null;
+    return snap.data() as NewsItem;
+  } catch (err) {
+    if (isPermissionError(err)) {
+      handleFirestoreError(err, OperationType.GET, path);
+    }
+    console.warn('Could not fetch single news item from Firestore:', err);
+    return null;
+  }
+}
+
 export async function deleteNewsFromFirestore(newsId: string): Promise<void> {
   const safeId = sanitizeDocId(newsId);
   const path = `news_items/${safeId}`;

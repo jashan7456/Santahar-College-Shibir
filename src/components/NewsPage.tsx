@@ -52,11 +52,11 @@ export const NewsPage: React.FC<NewsPageProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Keep in sync with initialSelectedNews if parent updates it
+  // Keep in sync with initialSelectedNews if parent updates it (including back navigation)
   useEffect(() => {
+    setActiveNews(initialSelectedNews || null);
+    setIsLightboxOpen(false);
     if (initialSelectedNews) {
-      setActiveNews(initialSelectedNews);
-      setIsLightboxOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [initialSelectedNews]);

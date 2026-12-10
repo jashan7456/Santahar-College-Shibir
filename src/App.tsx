@@ -9,7 +9,10 @@ import {
   setSyncedBaseline,
   saveLocalCacheOnly,
 } from './utils/storage';
-import { loadSiteDataFromFirestore } from './utils/firebaseSync';
+import {
+  loadSiteDataFromFirestore,
+  fetchNewsByIdFromFirestore,
+} from './utils/firebaseSync';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
@@ -27,17 +30,85 @@ import { AdminPanel } from './components/AdminPanel';
 import { AdminLogin } from './components/AdminLogin';
 import { PageLoadingSkeleton } from './components/PageLoadingSkeleton';
 
+function getRequestedNewsIdFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash.replace(/^#/, '');
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const searchParams = new URLSearchParams(window.location.search);
+  const newsParam = searchParams.get('news')?.trim();
+
+  if (newsParam) {
+    return newsParam;
+  }
+  if (hash.startsWith('news-') || hash.startsWith('news/')) {
+    const id = hash.replace(/^news[-/]/, '').trim();
+    if (id) return id;
+  }
+  if (path.startsWith('news/')) {
+    const id = path.replace(/^news\//, '').trim();
+    if (id) return id;
+  }
+  return null;
+}
+
+function findNewsItemById(newsItems: NewsItem[] = [], targetId: string): NewsItem | undefined {
+  const safeTarget = targetId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return newsItems.find(
+    (n) => n.id === targetId || n.id.replace(/[^a-zA-Z0-9_-]/g, '_') === safeTarget
+  );
+}
+
+function resolveRouteFromLocation(newsItems: NewsItem[] = []): {
+  page: string;
+  news: NewsItem | null;
+} {
+  if (typeof window === 'undefined') return { page: 'home', news: null };
+  const hash = window.location.hash.replace(/^#/, '');
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const requestedNewsId = getRequestedNewsIdFromUrl();
+
+  if (requestedNewsId) {
+    const found = findNewsItemById(newsItems, requestedNewsId);
+    return {
+      page: 'news',
+      news: found || null,
+    };
+  }
+
+  const target = hash || path;
+  if (!target || target === 'home') {
+    return { page: 'home', news: null };
+  }
+  if (target === 'news') {
+    return { page: 'news', news: null };
+  }
+  if (target === 'activities') {
+    return { page: 'campus', news: null };
+  }
+  if (target === 'supporter') {
+    return { page: 'supporter-form', news: null };
+  }
+  return { page: target, news: null };
+}
+
 export default function App() {
   const initialCachedRef = useRef<SiteData | null>(loadCachedSiteData());
+  const requestedNewsIdOnMount = useRef<string | null>(getRequestedNewsIdFromUrl());
+  const initialRoute = resolveRouteFromLocation(initialCachedRef.current?.newsItems || []);
+
   const [siteData, setSiteData] = useState<SiteData>(
     () => initialCachedRef.current || initialSiteData
   );
-  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCachedRef.current);
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    if (!initialCachedRef.current) return true;
+    if (requestedNewsIdOnMount.current && !initialRoute.news) return true;
+    return false;
+  });
   const [loadError, setLoadError] = useState<boolean>(false);
-  const [currentPage, setCurrentPage] = useState<string>('home');
+  const [currentPage, setCurrentPage] = useState<string>(() => initialRoute.page);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => checkAdminAuth());
   const [selectedNotice, setSelectedNotice] = useState<CollegeNotice | null>(null);
-  const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
+  const [selectedNews, setSelectedNews] = useState<NewsItem | null>(() => initialRoute.news);
   const [currentTheme, setCurrentTheme] = useState<string>(() => {
     return (
       initialCachedRef.current?.generalSettings.activeTheme ||
@@ -98,7 +169,7 @@ export default function App() {
       if (!force && now - lastFirestoreFetch < 30_000) return;
       lastFirestoreFetch = now;
       try {
-        const remoteData = await loadSiteDataFromFirestore(siteDataRef.current);
+        let remoteData = await loadSiteDataFromFirestore(siteDataRef.current);
         if (cancelled) return;
         if (!remoteData) {
           if (!initialCachedRef.current) {
@@ -107,10 +178,32 @@ export default function App() {
           }
           return;
         }
+
+        // If a specific news article was requested via ?news=<id> and wasn't in the initial batch, fetch it directly
+        const requestedNewsId = getRequestedNewsIdFromUrl();
+        if (requestedNewsId && !findNewsItemById(remoteData.newsItems, requestedNewsId)) {
+          const directArticle = await fetchNewsByIdFromFirestore(requestedNewsId);
+          if (cancelled) return;
+          if (directArticle) {
+            remoteData = {
+              ...remoteData,
+              newsItems: [directArticle, ...(remoteData.newsItems || [])],
+            };
+          }
+        }
+
+        const nextRoute = resolveRouteFromLocation(remoteData.newsItems);
+
         initialCachedRef.current = remoteData;
         setSyncedBaseline(remoteData);
         setSiteData(remoteData);
         saveLocalCacheOnly(remoteData);
+
+        if (nextRoute.news || getRequestedNewsIdFromUrl()) {
+          setCurrentPage(nextRoute.page);
+          setSelectedNews(nextRoute.news);
+        }
+
         setLoadError(false);
         setIsLoading(false);
       } catch (err) {
@@ -141,54 +234,9 @@ export default function App() {
   // Sync routing on load or change (supports clean Vercel paths, hash URLs, and ?news= short links)
   useEffect(() => {
     const handleRouteChange = () => {
-      const hash = window.location.hash.replace('#', '');
-      const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
-      const searchParams = new URLSearchParams(window.location.search);
-      const newsParam = searchParams.get('news');
-
-      if (newsParam) {
-        const found = (siteData.newsItems || []).find((n) => n.id === newsParam);
-        if (found) {
-          setSelectedNews(found);
-          setCurrentPage('news');
-          return;
-        }
-      }
-
-      if (hash.startsWith('news-') || hash.startsWith('news/')) {
-        const newsId = hash.replace(/^news[-/]/, '');
-        const found = (siteData.newsItems || []).find((n) => n.id === newsId);
-        if (found) {
-          setSelectedNews(found);
-          setCurrentPage('news');
-          return;
-        }
-      }
-
-      if (path.startsWith('news/')) {
-        const newsId = path.replace(/^news\//, '');
-        const found = (siteData.newsItems || []).find((n) => n.id === newsId);
-        if (found) {
-          setSelectedNews(found);
-          setCurrentPage('news');
-          return;
-        }
-      }
-
-      const target = hash || path;
-      if (!target || target === 'home') {
-        setSelectedNews(null);
-        setCurrentPage('home');
-      } else if (target === 'news') {
-        setSelectedNews(null);
-        setCurrentPage('news');
-      } else if (target === 'activities') {
-        setCurrentPage('campus');
-      } else if (target === 'supporter') {
-        setCurrentPage('supporter-form');
-      } else {
-        setCurrentPage(target);
-      }
+      const next = resolveRouteFromLocation(siteData.newsItems);
+      setSelectedNews(next.news);
+      setCurrentPage(next.page);
     };
     handleRouteChange();
     window.addEventListener('hashchange', handleRouteChange);
