@@ -1,7 +1,6 @@
 import { SiteData, SupporterSubmission, ScholarshipSubmission, ContactMessage, FormResponse, CustomForm } from '../types';
 import { initialSiteData } from '../data/initialData';
 import { sortItemsByDate } from './dateUtils';
-import { saveToInfinityFree, shouldUseInfinityFreeApi } from './infinityFreeSync';
 import { syncDiffToFirestore } from './firebaseSync';
 
 const STORAGE_KEY = 'sgcshibir_site_data_v1';
@@ -15,191 +14,190 @@ export function setSyncedBaseline(data: SiteData | null): void {
 }
 
 export function saveLocalCacheOnly(data: SiteData): void {
+  // Always avoid duplicating massive inline base64 strings across both fileUrl and attachments[0].url in cache
+  const deduplicated: SiteData = {
+    ...data,
+    collegeNotices: (data.collegeNotices || []).map((n) => {
+      if (
+        n.attachments &&
+        n.attachments.length > 0 &&
+        n.attachments[0]?.url &&
+        n.attachments[0].url !== '#' &&
+        n.fileUrl === n.attachments[0].url &&
+        n.fileUrl.startsWith('data:') &&
+        n.fileUrl.length > 20_000
+      ) {
+        return { ...n, fileUrl: '#' };
+      }
+      return n;
+    }),
+  };
+
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
   } catch (err) {
     console.warn('localStorage quota exceeded. Storing lightweight version in browser cache:', err);
     try {
-      const lightweight: SiteData = {
-        ...data,
-        heroSlides: (data.heroSlides || []).map((s, idx) => ({
+      // Tier 1 fallback: strip oversized hero banners & news cover caches first, keep notice attachments intact
+      const tier1: SiteData = {
+        ...deduplicated,
+        heroSlides: (deduplicated.heroSlides || []).map((s) => ({
           ...s,
           imageUrl:
             s.imageUrl && s.imageUrl.startsWith('data:') && s.imageUrl.length > 90000
-              ? `/images/hero-banner-${(idx % 2) + 1}.svg`
+              ? ''
               : s.imageUrl,
         })),
-        collegeNotices: (data.collegeNotices || []).map((n) => ({
-          ...n,
-          attachments: (n.attachments || []).map((a) => {
-            if (a.url && a.url.startsWith('data:') && a.url.length > 40000) {
-              return { ...a, url: '#' };
-            }
-            return a;
-          }),
+        newsItems: (deduplicated.newsItems || []).map((item) => ({
+          ...item,
+          imageUrl:
+            item.imageUrl && item.imageUrl.startsWith('data:') && item.imageUrl.length > 150000
+              ? ''
+              : item.imageUrl,
         })),
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(lightweight));
-    } catch (innerErr) {
-      console.error('Failed to save to localStorage even with lightweight data:', innerErr);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tier1));
+    } catch {
+      try {
+        // Tier 2 fallback: also trim huge inline notice data URLs in localStorage only (keep latest notices' attachments when small)
+        const tier2: SiteData = {
+          ...deduplicated,
+          heroSlides: (deduplicated.heroSlides || []).map((s) => ({
+            ...s,
+            imageUrl:
+              s.imageUrl && s.imageUrl.startsWith('data:') && s.imageUrl.length > 40000
+                ? ''
+                : s.imageUrl,
+          })),
+          newsItems: (deduplicated.newsItems || []).map((item) => ({
+            ...item,
+            imageUrl:
+              item.imageUrl && item.imageUrl.startsWith('data:') && item.imageUrl.length > 60000
+                ? ''
+                : item.imageUrl,
+            croppedImageUrl:
+              item.croppedImageUrl && item.croppedImageUrl.startsWith('data:') && item.croppedImageUrl.length > 60000
+                ? ''
+                : item.croppedImageUrl,
+          })),
+          collegeNotices: (deduplicated.collegeNotices || []).map((n) => ({
+            ...n,
+            fileUrl:
+              n.fileUrl && n.fileUrl.startsWith('data:') && n.fileUrl.length > 40000
+                ? '#'
+                : n.fileUrl,
+            attachments: (n.attachments || []).map((a) => {
+              if (a.url && a.url.startsWith('data:') && a.url.length > 120000) {
+                return { ...a, url: '#' };
+              }
+              return a;
+            }),
+          })),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tier2));
+      } catch (innerErr) {
+        console.error('Failed to save to localStorage even with lightweight data:', innerErr);
+      }
     }
   }
 }
 
-export function loadSiteData(): SiteData {
+function mergeParsedSiteData(parsed: Record<string, any>): SiteData {
+  return {
+    ...initialSiteData,
+    ...parsed,
+    generalSettings: {
+      ...initialSiteData.generalSettings,
+      ...(parsed.generalSettings || {}),
+    },
+    aboutText: {
+      ...initialSiteData.aboutText,
+      ...(parsed.aboutText || {}),
+    },
+    missionSection: {
+      ...initialSiteData.missionSection,
+      ...(parsed.missionSection || {}),
+      programs: Array.isArray(parsed.missionSection?.programs)
+        ? parsed.missionSection.programs
+        : [],
+    },
+    presidentInfo: {
+      ...initialSiteData.presidentInfo,
+      ...(parsed.presidentInfo || {}),
+    },
+    heroSlides: Array.isArray(parsed.heroSlides) ? parsed.heroSlides : [],
+    collegeNotices: Array.isArray(parsed.collegeNotices)
+      ? sortItemsByDate(parsed.collegeNotices)
+      : [],
+    newsItems: Array.isArray(parsed.newsItems)
+      ? sortItemsByDate(parsed.newsItems)
+      : [],
+    campusTabs: Array.isArray(parsed.campusTabs) ? parsed.campusTabs : [],
+    committeeMembers: (Array.isArray(parsed.committeeMembers)
+      ? parsed.committeeMembers
+      : []
+    ).map((m: any) => ({
+      ...m,
+      isHidden: !!m.isHidden,
+    })),
+    hideCommitteeSection: parsed.hideCommitteeSection ?? false,
+    supporterSubmissions: Array.isArray(parsed.supporterSubmissions)
+      ? parsed.supporterSubmissions
+      : [],
+    scholarshipSubmissions: Array.isArray(parsed.scholarshipSubmissions)
+      ? parsed.scholarshipSubmissions
+      : [],
+    contactMessages: Array.isArray(parsed.contactMessages)
+      ? parsed.contactMessages
+      : [],
+    menuItems:
+      Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
+        ? parsed.menuItems
+        : initialSiteData.menuItems,
+    footerLinks: Array.isArray(parsed.footerLinks)
+      ? parsed.footerLinks
+      : initialSiteData.footerLinks,
+    customForms: Array.isArray(parsed.customForms) ? parsed.customForms : [],
+    formResponses: Array.isArray(parsed.formResponses) ? parsed.formResponses : [],
+    noticeCategories:
+      Array.isArray(parsed.noticeCategories) && parsed.noticeCategories.length > 0
+        ? parsed.noticeCategories
+        : initialSiteData.noticeCategories || [],
+  };
+}
+
+/**
+ * Reads previously cached Firebase data from localStorage without seeding dummy content.
+ * Returns null if no valid cache exists yet (e.g., first load on a new device).
+ */
+export function loadCachedSiteData(): SiteData | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(initialSiteData));
-      return initialSiteData;
-    }
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    // Deep merge or check critical fields
-    return {
-      ...initialSiteData,
-      ...parsed,
-      generalSettings: {
-        ...initialSiteData.generalSettings,
-        ...(parsed.generalSettings || {}),
-      },
-      aboutText: (() => {
-        const text = {
-          ...initialSiteData.aboutText,
-          ...(parsed.aboutText || {}),
-        };
-        if (text.historyHtml && !text.historyHtml.includes('অনার্স')) {
-          text.historyHtml = initialSiteData.aboutText.historyHtml;
-        }
-        return text;
-      })(),
-      missionSection: {
-        ...initialSiteData.missionSection,
-        ...(parsed.missionSection || {}),
-        title:
-          !parsed.missionSection?.title ||
-          parsed.missionSection.title === 'আমাদের লক্ষ্য ও উদ্দেশ্য' ||
-          parsed.missionSection.title === 'আমাদের লক্ষ্য ও উদ্দেশ্যসমূহ'
-            ? initialSiteData.missionSection.title
-            : parsed.missionSection.title,
-        description:
-          !parsed.missionSection?.description ||
-          parsed.missionSection.description.includes('আল্লাহ ও রাসূল (সাঃ)-এর দেখানো পথ') ||
-          parsed.missionSection.description.includes('সৎ, মেধাবী ও দায়িত্বশীল নাগরিক')
-            ? initialSiteData.missionSection.description
-            : parsed.missionSection.description,
-        programs:
-          !parsed.missionSection?.programs ||
-          !Array.isArray(parsed.missionSection.programs) ||
-          parsed.missionSection.programs.length !== 5 ||
-          parsed.missionSection.programs.some(
-            (p: any) =>
-              p.name === 'শিক্ষা ও ছাত্র-আন্দোলন' ||
-              p.name === 'সামগ্রিক বিপ্লব' ||
-              p.details?.includes('ক্যাম্পাসের প্রতিটি শিক্ষার্থীর মাঝে') ||
-              p.details?.includes('ব্যক্তিত্ব উন্নয়ন এবং কর্মশালার মাধ্যমে') ||
-              p.details?.includes('মানব রচিত সকল অন্যায়')
-          )
-            ? initialSiteData.missionSection.programs
-            : parsed.missionSection.programs,
-      },
-      presidentInfo: {
-        ...initialSiteData.presidentInfo,
-        ...(parsed.presidentInfo || {}),
-      },
-      heroSlides: (() => {
-        const rawSlides = Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0
-          ? parsed.heroSlides
-          : initialSiteData.heroSlides;
-        return rawSlides.map((s: any, idx: number) => ({
-          ...s,
-          imageUrl: s.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`,
-        }));
-      })(),
-      collegeNotices: (() => {
-        if (!Array.isArray(parsed.collegeNotices)) {
-          return [];
-        }
-        // Filter out any legacy sample notices
-        const filtered = parsed.collegeNotices.filter(
-          (n: any) =>
-            !['notice-1', 'notice-2', 'notice-3', 'notice-4', 'notice-5', 'notice-degree-2nd-year-incourse-2026'].includes(n.id)
-        );
-        return sortItemsByDate(filtered);
-      })(),
-      newsItems: parsed.newsItems || initialSiteData.newsItems,
-      campusTabs: (parsed.campusTabs || initialSiteData.campusTabs).map((tab: any) => ({
-        ...tab,
-        points: Array.isArray(tab.points)
-          ? tab.points.map((pt: string) =>
-              pt
-                .replace('এইচএসসি ও ডিগ্রি (পাস) বিভাগীয় ইউনিটসমূহ', 'এইচএসসি, ডিগ্রি ও অনার্স বিভাগীয় ইউনিটসমূহ')
-                .replace('এইচএসসি শিক্ষার্থীবান্ধব ক্যারিয়ার টক', 'এইচএসসি, ডিগ্রি ও অনার্স শিক্ষার্থীবান্ধব ক্যারিয়ার টক')
-            )
-          : tab.points,
-      })),
-      committeeMembers: (parsed.committeeMembers || initialSiteData.committeeMembers).map((m: any) => ({
-        ...m,
-        isHidden: !!m.isHidden,
-      })),
-      hideCommitteeSection: parsed.hideCommitteeSection ?? initialSiteData.hideCommitteeSection ?? false,
-      supporterSubmissions: parsed.supporterSubmissions || initialSiteData.supporterSubmissions,
-      scholarshipSubmissions: parsed.scholarshipSubmissions || initialSiteData.scholarshipSubmissions,
-      contactMessages: parsed.contactMessages || initialSiteData.contactMessages,
-      menuItems: parsed.menuItems || initialSiteData.menuItems,
-      footerLinks: Array.isArray(parsed.footerLinks) ? parsed.footerLinks : initialSiteData.footerLinks,
-      customForms: (
-        parsed.customForms && parsed.customForms.length > 0
-          ? parsed.customForms
-          : initialSiteData.customForms
-      ).map((form: any) => ({
-        ...form,
-        fields: Array.isArray(form.fields)
-          ? form.fields.map((f: any) => ({
-              ...f,
-              options: Array.isArray(f.options)
-                ? f.options.includes('ডিগ্রি / স্নাতক (পাস প্রথম বর্ষ)') &&
-                  !f.options.some((opt: string) => opt.includes('অনার্স') || opt.includes('সম্মান'))
-                  ? [
-                      ...f.options.slice(0, f.options.indexOf('ডিগ্রি / স্নাতক (পাস প্রথম বর্ষ)') + 1),
-                      'অনার্স / স্নাতক (সম্মান প্রথম বর্ষ)',
-                      ...f.options.slice(f.options.indexOf('ডিগ্রি / স্নাতক (পাস প্রথম বর্ষ)') + 1),
-                    ]
-                  : f.options
-                : f.options,
-            }))
-          : form.fields,
-      })),
-      formResponses: parsed.formResponses || initialSiteData.formResponses || [],
-      infinityFreeConfig: (() => {
-        const rawCfg = parsed.infinityFreeConfig || {};
-        return {
-          apiUrl: rawCfg.apiUrl || '/api.php',
-          dbHost: rawCfg.dbHost && !rawCfg.dbHost.includes('sql300') ? rawCfg.dbHost : 'sql208.infinityfree.com',
-          dbName: rawCfg.dbName && !rawCfg.dbName.includes('epiz_') ? rawCfg.dbName : 'if0_42907505_sgc_shibir',
-          dbUser: rawCfg.dbUser && !rawCfg.dbUser.includes('epiz_') ? rawCfg.dbUser : 'if0_42907505',
-          dbPass: rawCfg.dbPass || 'PSYdUgPqVgbdS',
-          autoSync: rawCfg.autoSync ?? true,
-          enabled: true,
-          lastSync: rawCfg.lastSync || '',
-        };
-      })(),
-      noticeCategories: (() => {
-        const base = Array.isArray(parsed.noticeCategories) && parsed.noticeCategories.length > 0
-          ? parsed.noticeCategories
-          : (initialSiteData.noticeCategories || []);
-        if (!base.includes('অনার্স')) {
-          const insertIdx = base.includes('ডিগ্রী (পাস)') ? base.indexOf('ডিগ্রী (পাস)') + 1 : 2;
-          const copy = [...base];
-          copy.splice(insertIdx, 0, 'অনার্স');
-          return copy;
-        }
-        return base;
-      })(),
-    };
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const hasMeaningfulContent =
+      Boolean(parsed.generalSettings?.orgNameBn?.trim()) ||
+      Boolean(parsed.generalSettings?.orgBranchBn?.trim()) ||
+      (Array.isArray(parsed.heroSlides) && parsed.heroSlides.length > 0) ||
+      (Array.isArray(parsed.collegeNotices) && parsed.collegeNotices.length > 0) ||
+      (Array.isArray(parsed.newsItems) && parsed.newsItems.length > 0) ||
+      Boolean(parsed.aboutText?.heading?.trim());
+
+    if (!hasMeaningfulContent) {
+      return null;
+    }
+
+    return mergeParsedSiteData(parsed);
   } catch (err) {
-    console.error('Failed to parse site data from localStorage:', err);
-    return initialSiteData;
+    console.error('Failed to parse cached site data from localStorage:', err);
+    return null;
   }
+}
+
+export function loadSiteData(): SiteData {
+  return loadCachedSiteData() || initialSiteData;
 }
 
 export function saveSiteData(data: SiteData): void {
@@ -246,18 +244,11 @@ export function saveSiteData(data: SiteData): void {
         })
       );
     });
-
-  // 4. Optional legacy InfinityFree PHP sync ONLY when hosted on a PHP server or explicit external endpoint
-  const apiUrl = dataToSave.infinityFreeConfig?.apiUrl || '/api.php';
-  if (shouldUseInfinityFreeApi(apiUrl)) {
-    saveToInfinityFree(apiUrl, dataToSave).catch((err) => {
-      console.warn('Optional InfinityFree database sync skipped/failed:', err);
-    });
-  }
 }
 
 export function resetSiteData(): SiteData {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(initialSiteData));
+  localStorage.removeItem(STORAGE_KEY);
+  syncedBaseline = null;
   window.dispatchEvent(new Event('sgc_data_updated'));
   return initialSiteData;
 }

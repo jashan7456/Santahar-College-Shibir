@@ -72,12 +72,12 @@ async function compressImageDataUrlIfLarge(
     const img = new Image();
     img.onload = () => {
       try {
-        const maxDim = 1400;
+        const maxDim = 1800;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -87,10 +87,17 @@ async function compressImageDataUrlIfLarge(
           resolve(dataUrl);
           return;
         }
+        // Fill solid white background so transparent PNGs never get black backgrounds in JPEG
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        let compressed = canvas.toDataURL('image/jpeg', 0.8);
+
+        let compressed = canvas.toDataURL('image/jpeg', 0.84);
         if (compressed.length > maxChars) {
-          compressed = canvas.toDataURL('image/jpeg', 0.65);
+          compressed = canvas.toDataURL('image/jpeg', 0.72);
+        }
+        if (compressed.length > maxChars) {
+          compressed = canvas.toDataURL('image/jpeg', 0.58);
         }
         resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
       } catch {
@@ -118,7 +125,7 @@ function shortContentHash(str: string): string {
 }
 
 /**
- * Splits a large data URL (>420KB) into Firestore file_chunks documents and returns a chunked:// pointer URI.
+ * Splits a large data URL into Firestore file_chunks documents and returns a chunked:// pointer URI.
  */
 async function uploadAttachmentChunks(
   fileId: string,
@@ -132,27 +139,31 @@ async function uploadAttachmentChunks(
   const payload = commaIdx > -1 ? dataUrl.slice(commaIdx + 1) : dataUrl;
 
   const totalChunks = Math.ceil(payload.length / CHUNK_CHAR_SIZE);
-  const batch = writeBatch(db);
 
-  for (let i = 0; i < totalChunks; i++) {
-    const slice = payload.slice(i * CHUNK_CHAR_SIZE, (i + 1) * CHUNK_CHAR_SIZE);
-    const chunkId = `${safeFileId}_p${i}`;
-    batch.set(doc(db, 'file_chunks', chunkId), {
-      fileId: safeFileId,
-      index: i,
-      total: totalChunks,
-      mimeType,
-      data: slice,
-    });
-  }
-
-  try {
-    await batch.commit();
-  } catch (err) {
-    if (isPermissionError(err)) {
-      handleFirestoreError(err, OperationType.WRITE, `file_chunks/${safeFileId}`);
+  // Commit in batches of up to 5 chunks to stay well under Firestore request limits
+  for (let start = 0; start < totalChunks; start += 5) {
+    const batch = writeBatch(db);
+    const end = Math.min(totalChunks, start + 5);
+    for (let i = start; i < end; i++) {
+      const slice = payload.slice(i * CHUNK_CHAR_SIZE, (i + 1) * CHUNK_CHAR_SIZE);
+      const chunkId = `${safeFileId}_p${i}`;
+      batch.set(doc(db, 'file_chunks', chunkId), {
+        fileId: safeFileId,
+        index: i,
+        total: totalChunks,
+        mimeType,
+        data: slice,
+      });
     }
-    throw err;
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      if (isPermissionError(err)) {
+        handleFirestoreError(err, OperationType.WRITE, `file_chunks/${safeFileId}`);
+      }
+      throw err;
+    }
   }
 
   const pointer = `chunked://${safeFileId}?chunks=${totalChunks}&mime=${encodeURIComponent(mimeType)}`;
@@ -205,18 +216,23 @@ export async function resolveChunkedUrl(url: string): Promise<string> {
   }
 }
 
+const NOTICE_CHUNK_THRESHOLD = 160_000;
+
 async function prepareNoticeForFirestore(notice: CollegeNotice): Promise<CollegeNotice> {
   const updatedAttachments: NoticeAttachment[] = [];
   let updatedPrimaryFileUrl = notice.fileUrl || '#';
 
-  for (const att of notice.attachments || []) {
-    if (att.url && att.url.startsWith('data:') && att.url.length > MAX_INLINE_DATA_CHARS) {
+  for (let i = 0; i < (notice.attachments || []).length; i++) {
+    const att = notice.attachments![i];
+    if (att.url && att.url.startsWith('data:') && att.url.length > NOTICE_CHUNK_THRESHOLD) {
       let processedUrl = att.url;
       if (att.url.startsWith('data:image/')) {
-        processedUrl = await compressImageDataUrlIfLarge(att.url);
+        processedUrl = await compressImageDataUrlIfLarge(att.url, 360_000);
       }
-      if (processedUrl.length > MAX_INLINE_DATA_CHARS) {
-        const chunkPointer = await uploadAttachmentChunks(`${notice.id}_${att.id}`, processedUrl);
+      // Always store large notice images/PDFs in file_chunks with content hash so multi-attachment notices never hit Firestore's 1MB limit
+      if (processedUrl.length > NOTICE_CHUNK_THRESHOLD) {
+        const chunkFileId = `${notice.id}_${att.id || i}_${shortContentHash(processedUrl)}`;
+        const chunkPointer = await uploadAttachmentChunks(chunkFileId, processedUrl);
         if (updatedPrimaryFileUrl === att.url) {
           updatedPrimaryFileUrl = chunkPointer;
         }
@@ -232,12 +248,26 @@ async function prepareNoticeForFirestore(notice: CollegeNotice): Promise<College
     }
   }
 
-  if (
+  // Avoid storing duplicate inline base64 data inside notice.fileUrl if attachments[0] already holds it
+  if (updatedAttachments.length > 0 && updatedAttachments[0].url && updatedAttachments[0].url !== '#') {
+    updatedPrimaryFileUrl = updatedAttachments[0].url;
+  } else if (
     updatedPrimaryFileUrl &&
     updatedPrimaryFileUrl.startsWith('data:') &&
-    updatedPrimaryFileUrl.length > MAX_INLINE_DATA_CHARS
+    updatedPrimaryFileUrl.length > NOTICE_CHUNK_THRESHOLD
   ) {
-    updatedPrimaryFileUrl = await uploadAttachmentChunks(`${notice.id}_main`, updatedPrimaryFileUrl);
+    let processedPrimary = updatedPrimaryFileUrl;
+    if (processedPrimary.startsWith('data:image/')) {
+      processedPrimary = await compressImageDataUrlIfLarge(processedPrimary, 360_000);
+    }
+    if (processedPrimary.length > NOTICE_CHUNK_THRESHOLD) {
+      updatedPrimaryFileUrl = await uploadAttachmentChunks(
+        `${notice.id}_main_${shortContentHash(processedPrimary)}`,
+        processedPrimary
+      );
+    } else {
+      updatedPrimaryFileUrl = processedPrimary;
+    }
   }
 
   return stripUndefined({
@@ -296,14 +326,11 @@ async function prepareHeroSlidesForFirestore(slides: HeroSlide[] = []): Promise<
 }
 
 async function resolveHeroSlidesFromFirestore(slides: HeroSlide[] = []): Promise<HeroSlide[]> {
-  const defaults = ['/images/hero-banner-1.svg', '/images/hero-banner-2.svg'];
   return Promise.all(
-    slides.map(async (slide, idx) => {
+    slides.map(async (slide) => {
       let resolvedImg = slide.imageUrl || '';
       if (resolvedImg.startsWith('chunked://')) {
         resolvedImg = await resolveChunkedUrl(resolvedImg);
-      } else if (!resolvedImg) {
-        resolvedImg = defaults[idx % defaults.length];
       }
       return {
         ...slide,
@@ -591,20 +618,12 @@ export async function syncAllSiteDataToFirestore(data: SiteData): Promise<void> 
 }
 
 /**
- * Loads all website content from Firebase Firestore.
- * Seeds Firestore once if site_settings/global does not yet exist.
+ * Loads all website content from Firebase Firestore in parallel for fastest cold-start performance.
  */
 export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<SiteData | null> {
   try {
-    const settingsSnap = await getDoc(doc(db, 'site_settings', SETTINGS_DOC_ID));
-
-    if (!settingsSnap.exists()) {
-      // First-time boot on empty Firestore: seed initial data cleanly
-      await syncAllSiteDataToFirestore(fallback);
-      return fallback;
-    }
-
     const [
+      settingsSnap,
       noticesSnap,
       newsSnap,
       formsSnap,
@@ -613,6 +632,7 @@ export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<Sit
       scholarshipsSnap,
       messagesSnap,
     ] = await Promise.all([
+      getDoc(doc(db, 'site_settings', SETTINGS_DOC_ID)),
       getDocs(query(collection(db, 'college_notices'), limit(100))),
       getDocs(query(collection(db, 'news_items'), limit(100))),
       getDocs(query(collection(db, 'custom_forms'), limit(50))),
@@ -621,6 +641,15 @@ export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<Sit
       getDocs(query(collection(db, 'scholarship_submissions'), limit(200))),
       getDocs(query(collection(db, 'contact_messages'), limit(200))),
     ]);
+
+    if (
+      !settingsSnap.exists() &&
+      noticesSnap.empty &&
+      newsSnap.empty &&
+      formsSnap.empty
+    ) {
+      return fallback;
+    }
 
     const settingsData = settingsSnap.data() || {};
 
@@ -672,15 +701,16 @@ export async function loadSiteDataFromFirestore(fallback: SiteData): Promise<Sit
       footerLinks: Array.isArray(settingsData.footerLinks)
         ? settingsData.footerLinks
         : fallback.footerLinks,
-      noticeCategories: Array.isArray(settingsData.noticeCategories) && settingsData.noticeCategories.length > 0
-        ? settingsData.noticeCategories
-        : fallback.noticeCategories,
+      noticeCategories:
+        Array.isArray(settingsData.noticeCategories) && settingsData.noticeCategories.length > 0
+          ? settingsData.noticeCategories
+          : fallback.noticeCategories,
       hideCommitteeSection:
         settingsData.hideCommitteeSection ?? fallback.hideCommitteeSection ?? false,
       adminPasswordHash: settingsData.adminPasswordHash ?? fallback.adminPasswordHash,
       collegeNotices,
       newsItems,
-      customForms: customForms.length > 0 ? customForms : fallback.customForms,
+      customForms,
       formResponses,
       supporterSubmissions,
       scholarshipSubmissions,

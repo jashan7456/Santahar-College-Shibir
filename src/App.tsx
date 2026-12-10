@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SiteData, CollegeNotice, NewsItem } from './types';
+import { initialSiteData } from './data/initialData';
 import {
   loadSiteData,
+  loadCachedSiteData,
   checkAdminAuth,
   setAdminAuth,
   setSyncedBaseline,
   saveLocalCacheOnly,
 } from './utils/storage';
-import { subscribeToInfinityFreeSiteData, shouldUseInfinityFreeApi } from './utils/infinityFreeSync';
 import { loadSiteDataFromFirestore } from './utils/firebaseSync';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -24,15 +25,25 @@ import { ContactPage } from './components/ContactPage';
 import { CustomFormPage } from './components/CustomFormPage';
 import { AdminPanel } from './components/AdminPanel';
 import { AdminLogin } from './components/AdminLogin';
+import { PageLoadingSkeleton } from './components/PageLoadingSkeleton';
 
 export default function App() {
-  const [siteData, setSiteData] = useState<SiteData>(() => loadSiteData());
+  const initialCachedRef = useRef<SiteData | null>(loadCachedSiteData());
+  const [siteData, setSiteData] = useState<SiteData>(
+    () => initialCachedRef.current || initialSiteData
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCachedRef.current);
+  const [loadError, setLoadError] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => checkAdminAuth());
   const [selectedNotice, setSelectedNotice] = useState<CollegeNotice | null>(null);
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [currentTheme, setCurrentTheme] = useState<string>(() => {
-    return siteData.generalSettings.activeTheme || 'classic-green';
+    return (
+      initialCachedRef.current?.generalSettings.activeTheme ||
+      localStorage.getItem('sgc_active_theme') ||
+      'classic-green'
+    );
   });
 
   // Apply theme to html root
@@ -70,7 +81,14 @@ export default function App() {
     currentPageRef.current = currentPage;
   }, [currentPage]);
 
-  // Cross-device live data synchronization (Firebase Firestore primary for Vercel + optional InfinityFree PHP)
+  const siteDataRef = useRef(siteData);
+  useEffect(() => {
+    siteDataRef.current = siteData;
+  }, [siteData]);
+
+  const syncFnRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
+
+  // Cross-device live data synchronization (instant localStorage cache + silent background Firebase update)
   useEffect(() => {
     let cancelled = false;
     let lastFirestoreFetch = 0;
@@ -80,16 +98,31 @@ export default function App() {
       if (!force && now - lastFirestoreFetch < 30_000) return;
       lastFirestoreFetch = now;
       try {
-        const remoteData = await loadSiteDataFromFirestore(siteData);
-        if (cancelled || !remoteData) return;
+        const remoteData = await loadSiteDataFromFirestore(siteDataRef.current);
+        if (cancelled) return;
+        if (!remoteData) {
+          if (!initialCachedRef.current) {
+            setLoadError(true);
+            setIsLoading(false);
+          }
+          return;
+        }
+        initialCachedRef.current = remoteData;
         setSyncedBaseline(remoteData);
         setSiteData(remoteData);
         saveLocalCacheOnly(remoteData);
+        setLoadError(false);
+        setIsLoading(false);
       } catch (err) {
         console.warn('Firestore load warning:', err);
+        if (!cancelled && !initialCachedRef.current) {
+          setLoadError(true);
+          setIsLoading(false);
+        }
       }
     };
 
+    syncFnRef.current = syncFromFirestore;
     syncFromFirestore(true);
 
     const handleFocus = () => {
@@ -99,24 +132,9 @@ export default function App() {
     };
     window.addEventListener('focus', handleFocus);
 
-    // Optional InfinityFree PHP sync ONLY when actually hosted on a PHP server
-    const apiUrl = siteData.infinityFreeConfig?.apiUrl || '/api.php';
-    const unsubscribeInfinity = shouldUseInfinityFreeApi(apiUrl)
-      ? subscribeToInfinityFreeSiteData(
-          apiUrl,
-          (remoteData) => {
-            setSiteData(remoteData);
-            saveLocalCacheOnly(remoteData);
-          },
-          siteData,
-          () => loadSiteData()
-        )
-      : () => {};
-
     return () => {
       cancelled = true;
       window.removeEventListener('focus', handleFocus);
-      unsubscribeInfinity();
     };
   }, []);
 
@@ -250,6 +268,19 @@ export default function App() {
     setIsAdminLoggedIn(false);
     handleNavigate('home');
   };
+
+  if (isLoading || loadError) {
+    return (
+      <PageLoadingSkeleton
+        hasError={loadError && !isLoading}
+        onRetry={() => {
+          setIsLoading(true);
+          setLoadError(false);
+          syncFnRef.current?.(true);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#faf7f0] text-[#242a26]">

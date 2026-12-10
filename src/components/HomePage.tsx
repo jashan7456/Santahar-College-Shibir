@@ -157,113 +157,109 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div>
       {/* ===================== ফেসবুক কভার সাইজ হিরো ব্যানার স্লাইডার (820 × 312) ===================== */}
-      <section
-        id="home"
-        className="hero-banner-section bg-[#f1ece0]/60 border-b border-[#dcd4c0] select-none"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        <div className="max-w-[1180px] mx-auto sm:px-5 sm:py-4">
-          <div className="relative w-full aspect-[820/312] overflow-hidden bg-[#0c2a1f] sm:rounded-sm sm:border sm:border-[#dcd4c0] shadow-xs group">
-            <div
-              className="flex h-full w-full transition-transform duration-500 ease-out"
-              style={{ transform: `translateX(-${currentSlide * 100}%)` }}
-            >
-              {slides.map((slide, idx) => {
-                const bannerSrc =
-                  slide.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`;
-                const altLabel =
-                  slide.altText ||
-                  slide.title ||
-                  'বাংলাদেশ ইসলামী ছাত্রশিবির, সান্তাহার সরকারি কলেজ শাখা';
-                const target = slide.targetLink;
-                const isExternal = Boolean(target && /^https?:\/\//i.test(target));
-                const isInternal = Boolean(target && target !== 'none' && !isExternal);
+      {slides.length > 0 && (
+        <section
+          id="home"
+          className="hero-banner-section bg-[#f1ece0]/60 border-b border-[#dcd4c0] select-none"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
+          <div className="max-w-[1180px] mx-auto sm:px-5 sm:py-4">
+            <div className="relative w-full aspect-[820/312] overflow-hidden bg-[#0c2a1f] sm:rounded-sm sm:border sm:border-[#dcd4c0] shadow-xs group">
+              <div
+                className="flex h-full w-full transition-transform duration-500 ease-out"
+                style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+              >
+                {slides.map((slide, idx) => {
+                  const bannerSrc = slide.imageUrl || '';
+                  const altLabel =
+                    slide.altText ||
+                    slide.title ||
+                    'ব্যানার';
+                  const target = slide.targetLink;
+                  const isExternal = Boolean(target && /^https?:\/\//i.test(target));
+                  const isInternal = Boolean(target && target !== 'none' && !isExternal);
 
-                const imgElement = (
-                  <img
-                    src={bannerSrc}
-                    alt={altLabel}
-                    referrerPolicy="no-referrer"
-                    draggable={false}
-                    className="w-full h-full object-cover block"
-                    onError={(e) => {
-                      const img = e.currentTarget;
-                      const fallbackSrc = `/images/hero-banner-${(idx % 2) + 1}.svg`;
-                      if (!img.src.endsWith(fallbackSrc)) {
-                        img.src = fallbackSrc;
-                      }
-                    }}
-                  />
-                );
-
-                return (
-                  <div
-                    key={slide.id || idx}
-                    className="w-full h-full flex-none relative overflow-hidden"
-                  >
-                    {isExternal ? (
-                      <a
-                        href={target}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block w-full h-full cursor-pointer"
-                        aria-label={altLabel}
-                      >
-                        {imgElement}
-                      </a>
-                    ) : isInternal ? (
-                      <button
-                        type="button"
-                        onClick={() => handleBannerClick(target)}
-                        className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer"
-                        aria-label={altLabel}
-                      >
-                        {imgElement}
-                      </button>
-                    ) : (
-                      imgElement
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {slides.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => changeSlide(-1)}
-                  aria-label="পূর্ববর্তী ব্যানার"
-                  className="hero-banner-arrow left-2 sm:left-3.5"
-                >
-                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => changeSlide(1)}
-                  aria-label="পরবর্তী ব্যানার"
-                  className="hero-banner-arrow right-2 sm:right-3.5"
-                >
-                  <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
-                </button>
-
-                <div className="hero-dots" aria-label="ব্যানার স্লাইডার সূচক">
-                  {slides.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      aria-label={`ব্যানার ${idx + 1}`}
-                      className={idx === currentSlide ? 'active' : ''}
-                      onClick={() => goSlide(idx)}
+                  const imgElement = bannerSrc ? (
+                    <img
+                      src={bannerSrc}
+                      alt={altLabel}
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      className="w-full h-full object-cover block"
                     />
-                  ))}
-                </div>
-              </>
-            )}
+                  ) : (
+                    <div className="w-full h-full bg-[#0c2a1f]" />
+                  );
+
+                  return (
+                    <div
+                      key={slide.id || idx}
+                      className="w-full h-full flex-none relative overflow-hidden"
+                    >
+                      {isExternal ? (
+                        <a
+                          href={target}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block w-full h-full cursor-pointer"
+                          aria-label={altLabel}
+                        >
+                          {imgElement}
+                        </a>
+                      ) : isInternal ? (
+                        <button
+                          type="button"
+                          onClick={() => handleBannerClick(target)}
+                          className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer"
+                          aria-label={altLabel}
+                        >
+                          {imgElement}
+                        </button>
+                      ) : (
+                        imgElement
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {slides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => changeSlide(-1)}
+                    aria-label="পূর্ববর্তী ব্যানার"
+                    className="hero-banner-arrow left-2 sm:left-3.5"
+                  >
+                    <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeSlide(1)}
+                    aria-label="পরবর্তী ব্যানার"
+                    className="hero-banner-arrow right-2 sm:right-3.5"
+                  >
+                    <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                  </button>
+
+                  <div className="hero-dots" aria-label="ব্যানার স্লাইডার সূচক">
+                    {slides.map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        aria-label={`ব্যানার ${idx + 1}`}
+                        className={idx === currentSlide ? 'active' : ''}
+                        onClick={() => goSlide(idx)}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ===================== কলেজ নোটিশ সেকশন ===================== */}
       <section id="college-notice" style={{ padding: '30px 0 10px' }}>
@@ -791,7 +787,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div>
                   {/* ৫টি দফা সূচি - প্রতিটিতে সুনির্দিষ্ট আইকন ও ক্রমিক */}
                   <div className="space-y-2.5">
-                    {data.missionSection.programs.map((prog, idx) => {
+                    {(data.missionSection?.programs || []).map((prog, idx) => {
                       const bengaliNumbers = ['০১', '০২', '০৩', '০৪', '০৫'];
                       const numBadge = bengaliNumbers[idx] || '০১';
 
@@ -906,11 +902,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {data.presidentInfo.name}
                 </h3>
 
-                <div className="relative md:pl-4 md:border-l-2 md:border-[#c89b3c]/70 mb-5">
-                  <p className="text-[15.5px] sm:text-[17px] text-gray-700 leading-relaxed italic">
-                    "{data.presidentInfo.speech}"
-                  </p>
-                </div>
+                {data.presidentInfo.speech && (
+                  <div className="relative md:pl-4 md:border-l-2 md:border-[#c89b3c]/70 mb-5">
+                    <p className="text-[15.5px] sm:text-[17px] text-gray-700 leading-relaxed italic">
+                      "{data.presidentInfo.speech}"
+                    </p>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-center md:justify-start">
                   <button
@@ -1105,28 +1103,30 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
 
                   {/* নির্বাচিত ট্যাবের কন্টেন্ট */}
-                  <div className="pt-4">
-                    <h3 className="text-xl sm:text-2xl font-bold text-[#12432f] mb-3 leading-snug">
-                      {activeTabContent.heading}
-                    </h3>
-                    <p className="text-[15.5px] sm:text-base text-gray-700 leading-relaxed mb-4">
-                      {activeTabContent.body}
-                    </p>
+                  {activeTabContent && (
+                    <div className="pt-4">
+                      <h3 className="text-xl sm:text-2xl font-bold text-[#12432f] mb-3 leading-snug">
+                        {activeTabContent.heading}
+                      </h3>
+                      <p className="text-[15.5px] sm:text-base text-gray-700 leading-relaxed mb-4">
+                        {activeTabContent.body}
+                      </p>
 
-                    {activeTabContent.points && activeTabContent.points.length > 0 && (
-                      <div className="space-y-2 mb-6">
-                        {activeTabContent.points.map((pt, i) => (
-                          <div
-                            key={i}
-                            className="flex items-start gap-2.5 text-sm sm:text-base text-gray-700"
-                          >
-                            <CheckCircle2 className="w-4 h-4 text-[#12432f] flex-none mt-1" />
-                            <span className="leading-snug">{pt}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                      {activeTabContent.points && activeTabContent.points.length > 0 && (
+                        <div className="space-y-2 mb-6">
+                          {activeTabContent.points.map((pt, i) => (
+                            <div
+                              key={i}
+                              className="flex items-start gap-2.5 text-sm sm:text-base text-gray-700"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-[#12432f] flex-none mt-1" />
+                              <span className="leading-snug">{pt}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* অ্যাকশন বাটন */}

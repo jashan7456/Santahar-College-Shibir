@@ -7,7 +7,7 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/((?!assets/|images/|favicon\\.|robots\\.txt|sitemap\\.xml|api\\.php).*)",
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ],

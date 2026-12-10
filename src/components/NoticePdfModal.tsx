@@ -26,6 +26,7 @@ import {
   printDirectPdfFile,
   dataUrlToBlob,
   formatNoticeDisplayTitle,
+  normalizeDataUrlMime,
 } from '../utils/fileBlobHelper';
 import { PdfCanvasViewer, renderPdfPagesToDataUrls } from './PdfCanvasViewer';
 import { downloadNoticePdf } from '../utils/pdfDownloader';
@@ -49,22 +50,40 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
   const [isResolvingAttachment, setIsResolvingAttachment] = useState<boolean>(false);
+  const [imageLoadError, setImageLoadError] = useState<boolean>(false);
+  const [resolveAttempt, setResolveAttempt] = useState<number>(0);
 
   // Normalize attachments list from notice
   const attachments: NoticeAttachment[] = useMemo(() => {
     if (!notice) return [];
+    const fallbackUrl =
+      notice.fileUrl && notice.fileUrl.trim() !== '' && notice.fileUrl.trim() !== '#'
+        ? notice.fileUrl
+        : '';
+
     if (notice.attachments && notice.attachments.length > 0) {
-      return notice.attachments;
+      return notice.attachments.map((att, idx) => {
+        const cleanAttUrl =
+          att.url && att.url.trim() !== '' && att.url.trim() !== '#'
+            ? att.url
+            : idx === 0 && fallbackUrl
+            ? fallbackUrl
+            : att.url;
+        return {
+          ...att,
+          url: cleanAttUrl,
+        };
+      });
     }
     // Fallback if notice has a single fileUrl or fileName
-    if (notice.fileUrl && notice.fileUrl !== '#') {
-      const isPdf = isPdfFile(notice.fileName || notice.fileUrl);
+    if (fallbackUrl) {
+      const isPdf = isPdfFile(notice.fileName || fallbackUrl);
       return [
         {
           id: 'fallback-att-1',
-          name: notice.fileName || (isPdf ? 'Notice.pdf' : 'Notice_Image.jpg'),
+          name: notice.fileName || (isPdf ? 'Notice.pdf' : 'Notice_Image.png'),
           type: isPdf ? 'pdf' : 'image',
-          url: notice.fileUrl,
+          url: fallbackUrl,
         },
       ];
     }
@@ -76,16 +95,18 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
 
   const rawAttachmentUrl = currentAttachment?.url || '';
 
-  // Resolve chunked:// Firestore attachment URLs when needed
+  // Resolve chunked:// Firestore attachment URLs and repair generic MIME headers when needed
   useEffect(() => {
     let cancelled = false;
+    setImageLoadError(false);
+
     if (!rawAttachmentUrl || rawAttachmentUrl === '#') {
       setResolvedUrl('');
       setIsResolvingAttachment(false);
       return;
     }
     if (!rawAttachmentUrl.startsWith('chunked://')) {
-      setResolvedUrl(rawAttachmentUrl);
+      setResolvedUrl(normalizeDataUrlMime(rawAttachmentUrl, currentAttachment?.name));
       setIsResolvingAttachment(false);
       return;
     }
@@ -93,7 +114,7 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
     resolveChunkedUrl(rawAttachmentUrl)
       .then((res) => {
         if (!cancelled) {
-          setResolvedUrl(res);
+          setResolvedUrl(normalizeDataUrlMime(res, currentAttachment?.name));
           setIsResolvingAttachment(false);
         }
       })
@@ -107,13 +128,15 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [rawAttachmentUrl]);
+  }, [rawAttachmentUrl, currentAttachment?.name, resolveAttempt]);
 
   // Reset state when notice changes
   useEffect(() => {
     setActiveAttachmentIndex(0);
     setZoomLevel(100);
     setPdfPageCount(0);
+    setImageLoadError(false);
+    setResolveAttempt(0);
   }, [notice?.id]);
 
   const handlePageCountChange = useCallback((count: number) => {
@@ -122,8 +145,14 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
 
   if (!notice) return null;
 
-  const effectiveUrl =
-    resolvedUrl || (rawAttachmentUrl && !rawAttachmentUrl.startsWith('chunked://') ? rawAttachmentUrl : '');
+  const candidateUrl =
+    resolvedUrl ||
+    (rawAttachmentUrl && !rawAttachmentUrl.startsWith('chunked://')
+      ? normalizeDataUrlMime(rawAttachmentUrl, currentAttachment?.name)
+      : '');
+
+  const isUnresolvedChunk = Boolean(candidateUrl && candidateUrl.startsWith('chunked://'));
+  const effectiveUrl = isUnresolvedChunk ? '' : candidateUrl;
 
   const hasAttachment = Boolean(
     currentAttachment &&
@@ -133,16 +162,20 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
     rawAttachmentUrl.trim() !== '#'
   );
 
-  const isCurrentPdf = Boolean(
-    currentAttachment &&
-    (isPdfFile(currentAttachment.name, currentAttachment.type) ||
-     (typeof effectiveUrl === 'string' && effectiveUrl.startsWith('data:application/pdf')))
-  );
-
+  // Detect Image BEFORE PDF so PNGs/images never get misrouted to pdf.js
   const isCurrentImage = Boolean(
     currentAttachment &&
-    (isImageFile(currentAttachment.name, currentAttachment.type) ||
-     (typeof effectiveUrl === 'string' && effectiveUrl.startsWith('data:image')))
+    (isImageFile(effectiveUrl || rawAttachmentUrl, undefined) ||
+      isImageFile(currentAttachment.name, currentAttachment.type) ||
+      (typeof effectiveUrl === 'string' && effectiveUrl.startsWith('data:image')))
+  );
+
+  const isCurrentPdf = Boolean(
+    !isCurrentImage &&
+    currentAttachment &&
+    (isPdfFile(effectiveUrl || rawAttachmentUrl, undefined) ||
+      isPdfFile(currentAttachment.name, currentAttachment.type) ||
+      (typeof effectiveUrl === 'string' && effectiveUrl.startsWith('data:application/pdf')))
   );
 
   const displayTitle = formatNoticeDisplayTitle(notice.title);
@@ -150,9 +183,16 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
   // Action handlers
   const handleDownload = async () => {
     if (hasAttachment && currentAttachment) {
-      const targetUrl =
-        effectiveUrl || (await resolveChunkedUrl(currentAttachment.url));
-      const extension = isCurrentPdf ? 'pdf' : 'jpg';
+      const targetUrl = normalizeDataUrlMime(
+        effectiveUrl || (await resolveChunkedUrl(currentAttachment.url)),
+        currentAttachment.name
+      );
+      const imageExt = targetUrl.startsWith('data:image/png')
+        ? 'png'
+        : targetUrl.startsWith('data:image/webp')
+        ? 'webp'
+        : 'jpg';
+      const extension = isCurrentPdf ? 'pdf' : imageExt;
       const defaultName = `${displayTitle}.${extension}`;
       downloadFileSafely(targetUrl, currentAttachment.name || defaultName);
     } else {
@@ -540,8 +580,8 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
                 onPageCountChange={handlePageCountChange}
               />
             </div>
-          ) : isCurrentImage && hasAttachment && effectiveUrl ? (
-            /* স্ক্যান করা ফটো বা নোটিশের ছবি (JPG / PNG) */
+          ) : isCurrentImage && hasAttachment && effectiveUrl && !imageLoadError ? (
+            /* স্ক্যান করা ফটো বা নোটিশের ছবি (JPG / PNG / WebP) */
             <div className="w-full flex flex-col items-center justify-center my-auto py-2">
               <div
                 style={{
@@ -554,8 +594,39 @@ export const NoticePdfModal: React.FC<NoticePdfModalProps> = ({
                   src={effectiveUrl}
                   alt={currentAttachment?.name || displayTitle}
                   referrerPolicy="no-referrer"
+                  onError={() => setImageLoadError(true)}
                   className="max-w-full max-h-[76vh] object-contain rounded-md shadow-xl border border-gray-300 bg-white"
                 />
+              </div>
+            </div>
+          ) : isUnresolvedChunk || imageLoadError ? (
+            /* ক্লাউড ফাইল বা ছবি লোড হতে সমস্যা হলে পুনরায় চেষ্টা বা ডাউনলোড অপশন */
+            <div className="my-auto w-full max-w-lg bg-white border border-gray-200 rounded-lg p-6 text-center shadow-md">
+              <ImageIcon className="w-10 h-10 text-emerald-700 mx-auto mb-3" />
+              <h4 className="text-base font-bold text-gray-800 mb-2">{displayTitle}</h4>
+              <p className="text-xs text-gray-600 mb-4">
+                {currentAttachment?.name || 'ছবিটি প্রদর্শন করতে পুনরায় লোড করুন অথবা ডাউনলোড করুন'}
+              </p>
+              <div className="flex items-center justify-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageLoadError(false);
+                    setResolveAttempt((c) => c + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#12432f] text-[#12432f] hover:bg-emerald-50 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>পুনরায় লোড করুন</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#12432f] text-white text-xs font-bold hover:bg-[#0e2a20] transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>ডাউনলোড করুন</span>
+                </button>
               </div>
             </div>
           ) : (

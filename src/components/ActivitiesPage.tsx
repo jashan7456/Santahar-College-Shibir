@@ -59,33 +59,39 @@ export const ActivitiesPage: React.FC<ActivitiesPageProps> = ({ data, onNavigate
         {/* Active Tab Main Card */}
         <div className="bg-white border border-[#dcd4c0] p-6 md:p-8 rounded-sm mb-12 shadow-xs">
           <div className="flex flex-col lg:flex-row gap-8 items-start">
-            <div className="flex-1">
-              <span className="text-xs sm:text-sm font-bold text-[#8a6519] uppercase tracking-wider block mb-2">
-                {t('activities_feature_title', 'শাখা কার্যক্রম বিবরণী · সান্তাহার সরকারি কলেজ')}
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#12432f] mb-4">
-                {currentTab.heading}
-              </h2>
-              <p className="text-[#3a463f] text-base sm:text-lg leading-relaxed mb-6 font-medium">
-                {currentTab.body}
-              </p>
+            {currentTab ? (
+              <div className="flex-1">
+                <span className="text-xs sm:text-sm font-bold text-[#8a6519] uppercase tracking-wider block mb-2">
+                  {t('activities_feature_title', 'শাখা কার্যক্রম বিবরণী · সান্তাহার সরকারি কলেজ')}
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#12432f] mb-4">
+                  {currentTab.heading}
+                </h2>
+                <p className="text-[#3a463f] text-base sm:text-lg leading-relaxed mb-6 font-medium">
+                  {currentTab.body}
+                </p>
 
-              {currentTab.points && currentTab.points.length > 0 && (
-                <div className="space-y-3 pt-4 border-t border-[#dcd4c0]">
-                  <h4 className="font-bold text-emerald-950 text-base sm:text-lg">
-                    {t('activities_points_title', 'মূল বৈশিষ্ট্য ও অন্তর্ভুক্ত বিষয়সমূহ:')}
-                  </h4>
-                  <ul className="space-y-3">
-                    {currentTab.points.map((point, idx) => (
-                      <li key={idx} className="flex items-start gap-3 text-base sm:text-[16.5px] text-[#3a463f]">
-                        <CheckCircle2 className="w-5 h-5 text-[#c89b3c] flex-none mt-0.5" />
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+                {currentTab.points && currentTab.points.length > 0 && (
+                  <div className="space-y-3 pt-4 border-t border-[#dcd4c0]">
+                    <h4 className="font-bold text-emerald-950 text-base sm:text-lg">
+                      {t('activities_points_title', 'মূল বৈশিষ্ট্য ও অন্তর্ভুক্ত বিষয়সমূহ:')}
+                    </h4>
+                    <ul className="space-y-3">
+                      {currentTab.points.map((point, idx) => (
+                        <li key={idx} className="flex items-start gap-3 text-base sm:text-[16.5px] text-[#3a463f]">
+                          <CheckCircle2 className="w-5 h-5 text-[#c89b3c] flex-none mt-0.5" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 text-sm sm:text-base text-gray-600 py-4">
+                কার্যক্রম সংক্রান্ত বিস্তারিত তথ্য এখনো যুক্ত করা হয়নি।
+              </div>
+            )}
 
             <div className="w-full lg:w-80 bg-gradient-to-br from-[#12432f] to-[#0c2a1f] text-white p-6 rounded-sm flex flex-col justify-between">
               <div>

@@ -11,7 +11,6 @@ import {
   ContactMessage,
   MenuItem,
   FooterLinkItem,
-  InfinityFreeDbConfig,
 } from '../types';
 import { defaultMenuItems, defaultFooterLinks, initialSiteData } from '../data/initialData';
 import {
@@ -25,17 +24,16 @@ import {
   setSyncedBaseline,
 } from '../utils/storage';
 import {
-  testInfinityFreeConnection,
-  fetchFromInfinityFree,
-  saveToInfinityFree,
-  generatePhpConfigSnippet,
-  uploadFileToInfinityFree,
-  shouldUseInfinityFreeApi,
-} from '../utils/infinityFreeSync';
-import {
   syncAllSiteDataToFirestore,
   loadSiteDataFromFirestore,
+  resolveChunkedUrl,
 } from '../utils/firebaseSync';
+import {
+  normalizeDataUrlMime,
+  openFileInNewTab,
+  isPdfFile,
+  isImageFile,
+} from '../utils/fileBlobHelper';
 import {
   Shield,
   Settings,
@@ -59,7 +57,6 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
-  Server,
   Palette,
   ArrowUp,
   ArrowDown,
@@ -73,12 +70,8 @@ import {
   MessageSquare,
   ChevronDown,
   Calendar,
-  RefreshCw,
-  Copy,
   CheckCircle2,
   Globe,
-  Key,
-  HardDrive,
   Tag,
   FolderPlus,
   Phone,
@@ -142,7 +135,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     | 'president'
     | 'committee'
     | 'submissions'
-    | 'infinityfree'
+    | 'hosting'
     | 'security'
   >('general');
 
@@ -230,32 +223,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [cropModalSrc, setCropModalSrc] = useState<string | null>(null);
   const [newsContentError, setNewsContentError] = useState<string | null>(null);
 
-  // ----------------- InfinityFree Database State & Handlers -----------------
-  const [dbForm, setDbForm] = useState<InfinityFreeDbConfig>(() => {
-    const cfg = data.infinityFreeConfig;
-    return {
-      apiUrl: cfg?.apiUrl || '/api.php',
-      dbHost: cfg?.dbHost && !cfg.dbHost.includes('sql300') ? cfg.dbHost : 'sql208.infinityfree.com',
-      dbName: cfg?.dbName && !cfg.dbName.includes('epiz_') ? cfg.dbName : 'if0_42907505_sgc_shibir',
-      dbUser: cfg?.dbUser && !cfg.dbUser.includes('epiz_') ? cfg.dbUser : 'if0_42907505',
-      dbPass: cfg?.dbPass || 'PSYdUgPqVgbdS',
-      autoSync: cfg?.autoSync ?? true,
-      enabled: true,
-      lastSync: cfg?.lastSync || '',
-    };
-  });
-  const [showDbPass, setShowDbPass] = useState(false);
-  const [testingDb, setTestingDb] = useState(false);
-  const [dbTestResult, setDbTestResult] = useState<{
-    success: boolean;
-    message: string;
-    mode?: string;
-    details?: any;
-  } | null>(null);
-  const [syncingDb, setSyncingDb] = useState(false);
-  const [dbSyncResult, setDbSyncResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [pullingDb, setPullingDb] = useState(false);
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
+  // ----------------- Cloud Sync State & Handlers -----------------
   const [firebaseSyncing, setFirebaseSyncing] = useState(false);
   const [firebaseSyncMsg, setFirebaseSyncMsg] = useState<{ success: boolean; message: string } | null>(null);
 
@@ -305,164 +273,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     } finally {
       setFirebaseSyncing(false);
     }
-  };
-
-  const handleSaveDbConfig = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const updated: SiteData = {
-      ...data,
-      infinityFreeConfig: {
-        ...dbForm,
-        lastSync: new Date().toLocaleString('bn-BD'),
-      },
-    };
-    saveSiteData(updated);
-    onDataChange(updated);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
-  };
-
-  const handleTestDbConnection = async () => {
-    setTestingDb(true);
-    setDbTestResult(null);
-    try {
-      const res = await testInfinityFreeConnection(dbForm.apiUrl, {
-        host: dbForm.dbHost,
-        user: dbForm.dbUser,
-        pass: dbForm.dbPass,
-        name: dbForm.dbName,
-      });
-      setDbTestResult(res);
-    } catch (err: any) {
-      setDbTestResult({
-        success: false,
-        message: `ত্রুটি: ${err.message || 'কানেক্ট করা সম্ভব হয়নি'}`,
-      });
-    } finally {
-      setTestingDb(false);
-    }
-  };
-
-  const handleSyncToInfinityFree = async () => {
-    setSyncingDb(true);
-    setDbSyncResult(null);
-    try {
-      const res = await saveToInfinityFree(dbForm.apiUrl, data);
-      setDbSyncResult(res);
-      if (res.success) {
-        const updated = {
-          ...data,
-          infinityFreeConfig: {
-            ...dbForm,
-            enabled: true,
-            lastSync: new Date().toLocaleString('bn-BD'),
-          },
-        };
-        saveSiteData(updated);
-        onDataChange(updated);
-        setDbForm(updated.infinityFreeConfig);
-      }
-    } catch (err: any) {
-      setDbSyncResult({
-        success: false,
-        message: `সিঙ্ক ব্যর্থ: ${err.message || 'ডাটা পাঠানো যায়নি'}`,
-      });
-    } finally {
-      setSyncingDb(false);
-    }
-  };
-
-  const handlePullFromInfinityFree = async () => {
-    if (
-      !window.confirm(
-        'ইনফিনিটি-ফ্রি ডাটাবেজ থেকে ডাটা লোড করলে বর্তমান মেমোরির ডাটা প্রতিস্থাপিত হবে। আপনি কি নিশ্চিত?'
-      )
-    ) {
-      return;
-    }
-    setPullingDb(true);
-    setDbSyncResult(null);
-    try {
-      const remoteData = await fetchFromInfinityFree(dbForm.apiUrl);
-      if (remoteData) {
-        saveSiteData(remoteData);
-        onDataChange(remoteData);
-        setDbSyncResult({
-          success: true,
-          message: 'ইনফিনিটি-ফ্রি ডাটাবেজ থেকে সফলভাবে সমস্ত ডাটা ওয়েবসাইটে লোড হয়েছে!',
-        });
-      } else {
-        setDbSyncResult({
-          success: false,
-          message: 'ডাটাবেজে কোনো তথ্য পাওয়া যায়নি বা রেসপন্স ফরম্যাট সঠিক নয়।',
-        });
-      }
-    } catch (err: any) {
-      setDbSyncResult({
-        success: false,
-        message: `ডাটা আনা সম্ভব হয়নি: ${err.message || 'ত্রুটি'}`,
-      });
-    } finally {
-      setPullingDb(false);
-    }
-  };
-
-  const handleDownloadApiPhp = () => {
-    fetch('/api.php')
-      .then((res) => res.text())
-      .then((text) => {
-        const blob = new Blob([text], { type: 'application/x-httpd-php' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'api.php';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      })
-      .catch(() => {
-        alert('api.php ফাইলটি ডাউনলোড করা যায়নি।');
-      });
-  };
-
-  const handleDownloadDbConfigPhp = () => {
-    const snippet = generatePhpConfigSnippet({
-      dbHost: dbForm.dbHost,
-      dbUser: dbForm.dbUser,
-      dbPass: dbForm.dbPass,
-      dbName: dbForm.dbName,
-    });
-    const blob = new Blob([snippet], { type: 'application/x-httpd-php' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'db_config.php';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const handleDownloadGeneratedConfig = handleDownloadDbConfigPhp;
-
-  const handleDownloadDbSql = () => {
-    fetch('/db_setup.sql')
-      .then((res) => res.text())
-      .then((content) => {
-        const blob = new Blob([content], { type: 'application/sql' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'db_setup.sql';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      })
-      .catch(() => {
-        window.open('/db_setup.sql', '_blank');
-      });
   };
 
   // ----------------- Committee Members State & Handlers -----------------
@@ -945,7 +755,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const idx = (data.heroSlides || []).length;
     const newSlide: HeroSlide = {
       id: 'slide-' + Date.now(),
-      imageUrl: `/images/hero-banner-${(idx % 2) + 1}.svg`,
+      imageUrl: '',
       altText: `সান্তাহার সরকারি কলেজ ছাত্রশিবির ব্যানার #${idx + 1}`,
       targetLink: 'none',
     };
@@ -1060,8 +870,59 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   // ----------------- College Notices -----------------
+  const optimizeNoticeImageDataUrl = (rawDataUrl: string, fileName: string): Promise<string> => {
+    const normalized = normalizeDataUrlMime(rawDataUrl, fileName);
+    if (!normalized.startsWith('data:image/') || normalized.startsWith('data:image/svg')) {
+      return Promise.resolve(normalized);
+    }
+    // Keep small crisp PNGs/JPGs untouched
+    if (normalized.length <= 360_000) {
+      return Promise.resolve(normalized);
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1800;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(normalized);
+            return;
+          }
+          // Crisp white paper backdrop so transparent PNGs never turn dark
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
+          let out = canvas.toDataURL('image/jpeg', 0.88);
+          if (out.length > 360_000) {
+            out = canvas.toDataURL('image/jpeg', 0.78);
+          }
+          resolve(out.length < normalized.length ? out : normalized);
+        } catch {
+          resolve(normalized);
+        }
+      };
+      img.onerror = () => resolve(normalized);
+      img.src = normalized;
+    });
+  };
+
   const handleSaveNotice = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isProcessingNoticeFiles) {
+      alert('অনুগ্রহ করে ফাইল প্রসেসিং শেষ হওয়া পর্যন্ত কয়েক সেকেন্ড অপেক্ষা করুন।');
+      return;
+    }
     if (!noticeForm.title) {
       alert('অনুগ্রহ করে নোটিশের শিরোনাম লিখুন।');
       return;
@@ -1069,21 +930,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     let updatedNotices: CollegeNotice[];
     if (editingNoticeId) {
-      updatedNotices = data.collegeNotices.map((n) =>
-        n.id === editingNoticeId
-          ? ({
-              ...n,
-              ...noticeForm,
-              content: '',
-              attachments: noticeForm.attachments || n.attachments || [],
-              fileUrl:
-                noticeForm.fileUrl && noticeForm.fileUrl !== '#'
-                  ? noticeForm.fileUrl
-                  : noticeForm.attachments?.[0]?.url || n.fileUrl || '#',
-            } as CollegeNotice)
-          : n
-      );
+      updatedNotices = data.collegeNotices.map((n) => {
+        if (n.id !== editingNoticeId) return n;
+        const resolvedAtts = noticeForm.attachments !== undefined ? noticeForm.attachments : (n.attachments || []);
+        const resolvedFileUrl =
+          resolvedAtts.length > 0 && resolvedAtts[0]?.url && resolvedAtts[0].url !== '#'
+            ? resolvedAtts[0].url
+            : noticeForm.fileUrl && noticeForm.fileUrl !== '#' && resolvedAtts.length === 0
+            ? noticeForm.fileUrl
+            : '#';
+        return {
+          ...n,
+          ...noticeForm,
+          content: '',
+          attachments: resolvedAtts,
+          fileUrl: resolvedFileUrl,
+        } as CollegeNotice;
+      });
     } else {
+      const resolvedAtts = noticeForm.attachments || [];
+      const resolvedFileUrl =
+        resolvedAtts.length > 0 && resolvedAtts[0]?.url && resolvedAtts[0].url !== '#'
+          ? resolvedAtts[0].url
+          : noticeForm.fileUrl && noticeForm.fileUrl !== '#'
+          ? noticeForm.fileUrl
+          : '#';
       const newNotice: CollegeNotice = {
         id: 'notice-' + Date.now(),
         title: noticeForm.title || '',
@@ -1098,14 +969,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         content: '',
         fileName:
           noticeForm.fileName ||
-          noticeForm.attachments?.[0]?.name ||
+          resolvedAtts[0]?.name ||
           (noticeForm.title ? `${noticeForm.title}.pdf` : 'Notice.pdf'),
-        fileUrl:
-          noticeForm.fileUrl && noticeForm.fileUrl !== '#'
-            ? noticeForm.fileUrl
-            : noticeForm.attachments?.[0]?.url || '#',
+        fileUrl: resolvedFileUrl,
         isImportant: !!noticeForm.isImportant,
-        attachments: noticeForm.attachments || [],
+        attachments: resolvedAtts,
       };
       updatedNotices = [newNotice, ...data.collegeNotices];
     }
@@ -1181,67 +1049,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     setIsProcessingNoticeFiles(true);
     const newAttachments: NoticeAttachment[] = [];
-    const apiUrl = data.infinityFreeConfig?.apiUrl || '/api.php';
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const lowerName = file.name.toLowerCase();
-      const isPdf =
-        file.type === 'application/pdf' || lowerName.endsWith('.pdf');
-      const isImage =
-        file.type.startsWith('image/') ||
-        /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif)$/i.test(lowerName);
-      const attType: 'pdf' | 'image' = isImage ? 'image' : 'pdf';
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const lowerName = file.name.toLowerCase();
+        const isImageHint =
+          file.type.startsWith('image/') ||
+          /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif)$/i.test(lowerName);
+        const isPdfHint =
+          file.type === 'application/pdf' || lowerName.endsWith('.pdf');
 
-      let finalUrl = '';
-      // 1. Try uploading as a real file to InfinityFree PHP API /uploads/ folder ONLY if PHP backend is active
-      if (shouldUseInfinityFreeApi(apiUrl)) {
-        try {
-          const uploadRes = await uploadFileToInfinityFree(apiUrl, file);
-          if (uploadRes && uploadRes.success && uploadRes.url) {
-            finalUrl = uploadRes.url;
-          }
-        } catch (uploadErr) {
-          console.warn('Server upload not reachable, using direct data URL + Firestore storage:', uploadErr);
-        }
-      }
-
-      // 2. Read as data URL (Firestore sync automatically compresses large images & chunks large PDFs)
-      if (!finalUrl) {
-        finalUrl = await new Promise<string>((resolve) => {
+        // Read as data URL (optimize oversized PNGs cleanly with white paper background)
+        let finalUrl = '';
+        const rawUrl = await new Promise<string>((resolve) => {
           const reader = new FileReader();
           reader.onloadend = () => {
             resolve(typeof reader.result === 'string' ? reader.result : '');
           };
+          reader.onerror = () => resolve('');
           reader.readAsDataURL(file);
         });
+        if (rawUrl) {
+          finalUrl = await optimizeNoticeImageDataUrl(rawUrl, file.name);
+        }
+
+        if (finalUrl) {
+          const detectedAsImage =
+            isImageFile(finalUrl) || (isImageHint && !isPdfHint);
+          const attType: 'pdf' | 'image' = detectedAsImage ? 'image' : 'pdf';
+          newAttachments.push({
+            id: 'att-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
+            name: file.name,
+            type: attType,
+            url: finalUrl,
+            size: file.size,
+          });
+        }
       }
 
-      if (finalUrl) {
-        newAttachments.push({
-          id: 'att-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
-          name: file.name,
-          type: attType,
-          url: finalUrl,
-          size: file.size,
+      if (newAttachments.length > 0) {
+        setNoticeForm((prev) => {
+          const currentAtts = prev.attachments || [];
+          const combined = [...currentAtts, ...newAttachments];
+          const firstPdf = combined.find((a) => a.type === 'pdf');
+          const originalName = (firstPdf ? firstPdf.name : combined[0]?.name) || '';
+          return {
+            ...prev,
+            attachments: combined,
+            fileName: prev.fileName && currentAtts.length > 0 ? prev.fileName : originalName,
+            fileUrl: combined[0]?.url || '#',
+          };
         });
       }
+    } finally {
+      setIsProcessingNoticeFiles(false);
+      e.target.value = '';
     }
-
-    setNoticeForm((prev) => {
-      const currentAtts = prev.attachments || [];
-      const combined = [...currentAtts, ...newAttachments];
-      const firstPdf = combined.find((a) => a.type === 'pdf');
-      const originalName = (firstPdf ? firstPdf.name : combined[0]?.name) || '';
-      return {
-        ...prev,
-        attachments: combined,
-        fileName: originalName,
-      };
-    });
-
-    setIsProcessingNoticeFiles(false);
-    e.target.value = '';
   };
 
   const handleRemoveNoticeAttachment = (attId: string) => {
@@ -1253,6 +1117,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         ...prev,
         attachments: remaining,
         fileName: prev.fileName === prev.attachments?.find((a) => a.id === attId)?.name ? newPrimary : prev.fileName,
+        fileUrl: remaining[0]?.url || '#',
       };
     });
     if (editingAttId === attId) {
@@ -1506,7 +1371,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     | 'theme'
     | 'menu'
     | 'footer'
-    | 'infinityfree'
+    | 'hosting'
     | 'security';
 
   interface AdminItemConfig {
@@ -1634,7 +1499,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           badgeColor: 'bg-slate-100 text-slate-700',
         },
         {
-          id: 'infinityfree',
+          id: 'hosting',
           label: 'ডাটাবেজ ও Vercel হোস্টিং',
           shortDesc: 'Firebase ক্লাউড ডাটাবেজ, Vercel ফ্রি হোস্টিং ও sgcshibir.bond ডোমেইন গাইড',
           icon: Cloud,
@@ -2472,25 +2337,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     হোমপেজ ও লক্ষ্য-কর্মসূচি পেজে প্রদর্শিত ৫টি দফার বিবরণ এখান থেকে সম্পাদনা করতে পারবেন
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const updated = {
-                      ...data,
-                      missionSection: {
-                        ...data.missionSection,
-                        programs: initialSiteData.missionSection.programs,
-                      },
-                    };
-                    onDataChange(updated);
-                    saveSiteData(updated);
-                    setSavedSuccess(true);
-                    setTimeout(() => setSavedSuccess(false), 2500);
-                  }}
-                  className="px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 rounded text-xs font-bold transition-colors cursor-pointer"
-                >
-                  অফিসিয়াল ৫ দফা টেক্সটে রিসেট করুন
-                </button>
               </div>
 
               <div className="space-y-4">
@@ -3986,8 +3832,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
 
             {data.heroSlides.map((slide, idx) => {
-              const previewSrc =
-                slide.imageUrl || `/images/hero-banner-${(idx % 2) + 1}.svg`;
+              const previewSrc = slide.imageUrl || '';
               return (
                 <div
                   key={slide.id || idx}
@@ -4030,17 +3875,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <span>নতুন ছবি আপলোড ও ক্রপ</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHeroBannerCropState({ src: previewSrc, targetIndex: idx })
-                        }
-                        className="px-2.5 py-1.5 rounded text-xs font-bold border border-[#12432f] text-[#12432f] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
-                        title="বর্তমান ব্যানার পুনরায় ক্রপ করুন"
-                      >
-                        <Crop className="w-3.5 h-3.5" />
-                        <span>আবার ক্রপ করুন</span>
-                      </button>
+                      {previewSrc && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHeroBannerCropState({ src: previewSrc, targetIndex: idx })
+                          }
+                          className="px-2.5 py-1.5 rounded text-xs font-bold border border-[#12432f] text-[#12432f] hover:bg-emerald-50 flex items-center gap-1 cursor-pointer"
+                          title="বর্তমান ব্যানার পুনরায় ক্রপ করুন"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          <span>আবার ক্রপ করুন</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -4055,12 +3902,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                   {/* Live 820x312 Facebook Cover Preview */}
                   <div className="border border-[#dcd4c0] rounded-xs overflow-hidden bg-[#0c2a1f]">
-                    <img
-                      src={previewSrc}
-                      alt={slide.altText || `ব্যানার ${idx + 1}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full aspect-[820/312] object-cover block"
-                    />
+                    {previewSrc ? (
+                      <img
+                        src={previewSrc}
+                        alt={slide.altText || `ব্যানার ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full aspect-[820/312] object-cover block"
+                      />
+                    ) : (
+                      <div className="w-full aspect-[820/312] flex flex-col items-center justify-center text-emerald-200/80 text-xs gap-2">
+                        <Upload className="w-6 h-6" />
+                        <span>ছবি যুক্ত করতে উপরে "নতুন ছবি আপলোড ও ক্রপ" বাটনে ক্লিক করুন</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Optional Accessibility Label & Click Destination */}
@@ -4118,21 +3972,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   হোমপেজের সংক্ষিপ্ত পরিচিতি এবং মূল পরিচিতি পেজের বিস্তারিত ইতিহাস এখান থেকে পরিবর্তন করুন।
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const updated = {
-                    ...data,
-                    aboutText: { ...initialSiteData.aboutText },
-                  };
-                  onDataChange(updated);
-                  saveSiteData(updated);
-                  showSavedAlert();
-                }}
-                className="px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 rounded text-xs font-bold transition-colors cursor-pointer"
-              >
-                ডিফল্ট টেক্সটে রিসেট করুন
-              </button>
             </div>
 
             <div className="space-y-4">
@@ -4217,21 +4056,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     হোমপেজের 'ক্যাম্পাস ও শিক্ষার্থী কার্যক্রম' সেকশনের ৬টি মূল সুবিধার শিরোনাম, বিবরণ ও বুলেট পয়েন্ট সম্পাদনা করুন।
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const updated = {
-                      ...data,
-                      campusTabs: [...initialSiteData.campusTabs],
-                    };
-                    onDataChange(updated);
-                    saveSiteData(updated);
-                    showSavedAlert();
-                  }}
-                  className="px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 rounded text-xs font-bold transition-colors cursor-pointer"
-                >
-                  ডিফল্টে রিসেট করুন
-                </button>
               </div>
 
               <div className="space-y-8">
@@ -4815,12 +4639,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2.5 overflow-hidden flex-1 min-w-0">
                                     {att.type === 'image' ? (
-                                      <img
-                                        src={att.url}
-                                        alt={att.name}
-                                        referrerPolicy="no-referrer"
-                                        className="w-11 h-11 object-cover rounded border border-gray-200 flex-none bg-gray-50"
-                                      />
+                                      att.url && !att.url.startsWith('chunked://') && att.url !== '#' ? (
+                                        <img
+                                          src={att.url}
+                                          alt={att.name}
+                                          referrerPolicy="no-referrer"
+                                          className="w-11 h-11 object-cover rounded border border-gray-200 flex-none bg-gray-50"
+                                        />
+                                      ) : (
+                                        <div className="w-11 h-11 rounded bg-blue-100 text-blue-700 flex flex-col items-center justify-center flex-none font-bold text-[10px]">
+                                          <ImageIcon className="w-5 h-5 mb-0.5" />
+                                          <span>ছবি</span>
+                                        </div>
+                                      )
                                     ) : (
                                       <div className="w-11 h-11 rounded bg-red-100 text-red-700 flex flex-col items-center justify-center flex-none font-bold text-[10px]">
                                         <FileText className="w-5 h-5 mb-0.5" />
@@ -4876,15 +4707,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       <Edit2 className="w-3.5 h-3.5" />
                                       <span className="hidden sm:inline">রিনেম</span>
                                     </button>
-                                    <a
-                                      href={att.url}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const resolved = normalizeDataUrlMime(
+                                          await resolveChunkedUrl(att.url),
+                                          att.name
+                                        );
+                                        const isPdfAtt = isPdfFile(resolved, att.type) && !isImageFile(resolved, att.type);
+                                        openFileInNewTab(resolved, att.name, isPdfAtt);
+                                      }}
                                       className="w-8 h-8 flex items-center justify-center text-emerald-800 hover:bg-emerald-50 bg-gray-50 border border-gray-200 rounded-md active:bg-emerald-100 cursor-pointer"
                                       title="প্রিভিউ দেখুন"
                                     >
                                       <Eye className="w-3.5 h-3.5" />
-                                    </a>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveNoticeAttachment(att.id)}
@@ -4961,9 +4798,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="btn btn-gold h-11 sm:h-10 text-xs sm:text-sm py-2 px-7 text-center font-bold w-full sm:w-auto shadow-xs"
+                      disabled={isProcessingNoticeFiles}
+                      className="btn btn-gold h-11 sm:h-10 text-xs sm:text-sm py-2 px-7 text-center font-bold w-full sm:w-auto shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      {editingNoticeId ? 'নোটিশ আপডেট করুন' : 'নোটিশ প্রকাশ করুন'}
+                      {isProcessingNoticeFiles
+                        ? 'ফাইল প্রসেস হচ্ছে...'
+                        : editingNoticeId
+                        ? 'নোটিশ আপডেট করুন'
+                        : 'নোটিশ প্রকাশ করুন'}
                     </button>
                   </div>
                 </form>
@@ -6304,10 +6146,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* ================= TAB 7: Firebase Cloud Database, Vercel Hosting & Legacy InfinityFree ================= */}
-        {activeTab === 'infinityfree' && (
+        {/* ================= TAB 7: Firebase Cloud Database & Vercel Hosting ================= */}
+        {activeTab === 'hosting' && (
           <div className="space-y-6">
-            {/* 1. Firebase Cloud Database Status & Actions (Primary for Vercel Hosting) */}
+            {/* 1. Firebase Cloud Database Status & Actions */}
             <div className="bg-emerald-50 border-2 border-emerald-600/50 p-5 rounded-md shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-[#12432f] font-bold text-base">
@@ -6320,7 +6162,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </span>
               </div>
               <p className="text-xs text-gray-700 leading-relaxed">
-                Vercel হোস্টিংয়ে PHP/MySQL সার্ভিস সাপোর্ট করে না, তাই আপনার ওয়েবসাইটটি এখন স্থায়ীভাবে <strong>Firebase Firestore ক্লাউড ডাটাবেজের</strong> সাথে যুক্ত করা হয়েছে। এডমিন প্যানেল থেকে নতুন নোটিশ, PDF ফাইল, সংবাদ বা যেকোনো ফর্ম আপলোড/পরিবর্তন করার সাথে সাথে তা ক্লাউডে সেভ হয় এবং <code>sgcshibir.bond</code>-এ সব ভিজিটরের ডিভাইসে তৎক্ষণাৎ প্রদর্শিত হয়।
+                আপনার ওয়েবসাইটটি সম্পূর্ণভাবে <strong>Firebase Firestore ক্লাউড ডাটাবেজ</strong> এবং <strong>Vercel স্ট্যাটিক হোস্টিং</strong>-এর মাধ্যমে পরিচালিত হচ্ছে। এডমিন প্যানেল থেকে নতুন নোটিশ, PDF ফাইল, সংবাদ বা যেকোনো ফর্ম আপলোড ও পরিবর্তন করার সাথে সাথে তা ক্লাউডে সংরক্ষিত হয় এবং <code>sgcshibir.bond</code>-এ সব ভিজিটরের ডিভাইসে তৎক্ষণাৎ প্রদর্শিত হয়।
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -6395,7 +6237,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Vercel ড্যাশবোর্ডে আপনার প্রজেক্ট খুলে <strong>Settings → Domains</strong> এ যান এবং <code>sgcshibir.bond</code> লিখে <strong>Add</strong> করুন।
                   </p>
                   <p className="leading-relaxed text-emerald-800 font-medium">
-                    Vercel স্বয়ংক্রিয়ভাবে আপনার ডোমেইনের জন্য ফ্রি SSL (HTTPS) সার্টিফিকেট এবং সব পেজের SPA রাউটিং চালু করে দেবে।
+                    Vercel স্বয়ংক্রিয়ভাবে আপনার ডোমেইনের জন্য ফ্রি SSL (HTTPS) সার্টিফিকেট এবং সব পেজের SPA রাউটিং (<code>vercel.json</code>) চালু করে দেবে।
                   </p>
                 </div>
               </div>
@@ -6432,486 +6274,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </table>
                 </div>
                 <p className="text-[11px] text-gray-500">
-                  নোট: পূর্বের কোনো InfinityFree বা অন্য হোস্টিংয়ের A/CNAME রেকর্ড বা নেমসার্ভার থাকলে তা সরিয়ে আপনার ডোমেইন রেজিস্ট্রারের ডিফল্ট DNS-এ উপরের ২টি রেকর্ড বসালে ৫–৩০ মিনিটের মধ্যে <code>https://sgcshibir.bond</code> লাইভ হয়ে যাবে।
+                  নোট: পূর্বের কোনো অন্য হোস্টিংয়ের A/CNAME রেকর্ড বা নেমসার্ভার থাকলে তা সরিয়ে আপনার ডোমেইন রেজিস্ট্রারের ডিফল্ট DNS-এ উপরের ২টি রেকর্ড বসালে ৫–৩০ মিনিটের মধ্যে <code>https://sgcshibir.bond</code> লাইভ হয়ে যাবে।
                 </p>
               </div>
             </div>
-
-            {/* 3. Legacy InfinityFree MySQL Settings (Collapsible Optional Section) */}
-            <details className="bg-white border border-[#dcd4c0] rounded-sm shadow-xs group">
-              <summary className="p-4 cursor-pointer font-bold text-sm text-[#12432f] flex items-center justify-between hover:bg-[#faf7f0]">
-                <span className="flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-[#c89b3c]" />
-                  <span>ঐচ্ছিক: লিগ্যাসি InfinityFree MySQL ও PHP হোস্টিং সেটিংস</span>
-                </span>
-                <span className="text-xs text-gray-500 font-normal">(Vercel ব্যবহার করলে এটির প্রয়োজন নেই)</span>
-              </summary>
-              <div className="p-5 pt-2 space-y-6 border-t border-[#dcd4c0]">
-                {/* InfinityFree MySQL Database Active Status Banner */}
-                <div className="bg-emerald-50 border border-emerald-600/40 p-4 rounded-md relative overflow-hidden">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2 text-[#12432f] font-bold text-sm">
-                      <HardDrive className="w-4 h-4 text-emerald-700" />
-                      <span>ইনফিনিটি-ফ্রি MySQL ডাটাবেজ সিস্টেম (InfinityFree Database & API)</span>
-                    </div>
-                  </div>
-              <p className="text-xs text-gray-700 leading-relaxed">
-                আপনার ওয়েবসাইটটি এখন সম্পূর্ণভাবে <strong>InfinityFree MySQL ডাটাবেজ এবং PHP API (<code>{dbForm.apiUrl || '/api.php'}</code>)</strong>-এর মাধ্যমে পরিচালিত হচ্ছে। এডমিন প্যানেল থেকে যেকোনো নোটিশ, সংবাদ বা তথ্য পরিবর্তন করার সাথে সাথে তা সরাসরি আপনার InfinityFree ডাটাবেজে সংরক্ষিত হয় এবং যেকোনো ডিভাইস থেকে ভিজিট করলে সবাই তৎক্ষণাৎ হালনাগাদকৃত তথ্য দেখতে পায়।
-              </p>
-              <div className="mt-3 pt-3 border-t border-emerald-200/80 flex flex-wrap items-center justify-between text-[11px] text-emerald-900 gap-2">
-                <span>ডাটাবেজ ইঞ্জিন: <strong>InfinityFree MySQL / PHP 8</strong></span>
-                <span>API ব্রিজ ফাইল: <code>/api.php</code></span>
-                <span className="font-semibold text-emerald-700">স্বয়ংক্রিয় সিঙ্ক: চালু ✓</span>
-                <span>{dbForm.lastSync ? `সর্বশেষ আপডেট: ${dbForm.lastSync}` : ''}</span>
-              </div>
-            </div>
-
-            {/* InfinityFree Deployment Quick Files Download */}
-            <div className="bg-amber-50 border border-amber-300 p-4 rounded-md shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                  <Download className="w-4 h-4 text-amber-700" />
-                  <span>InfinityFree হোস্টিংয়ে ডাটাবেজ সচল করার ফাইলসমূহ (Ready-to-upload)</span>
-                </div>
-                <p className="text-xs text-amber-800">
-                  আপনার দেওয়া MySQL ডাটাবেজ ক্রেডেনশিয়াল দিয়ে এই ফাইলগুলো তৈরি করা হয়েছে। ফাইলগুলো ডাউনলোড করে InfinityFree ফাইল ম্যানেজারের <strong>htdocs</strong> ফোল্ডারে আপলোড করুন:
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
-                <button
-                  type="button"
-                  onClick={handleDownloadApiPhp}
-                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-bold flex items-center gap-1.5 shadow-xs"
-                  title="api.php ফাইলটি ডাউনলোড করে htdocs ফোল্ডারে আপলোড করুন"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>api.php ডাউনলোড</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadDbConfigPhp}
-                  className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded text-xs font-bold flex items-center gap-1.5 shadow-xs"
-                  title="db_config.php ফাইলটি ডাউনলোড করে htdocs ফোল্ডারে আপলোড করুন"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>db_config.php ডাউনলোড</span>
-                </button>
-              </div>
-            </div>
-
-            {/* InfinityFree Database Configuration Form */}
-            <div className="bg-white border border-[#dcd4c0] p-6 rounded-sm shadow-xs space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#dcd4c0] pb-3">
-                <div className="flex items-center gap-2">
-                  <Database className="w-5 h-5 text-[#c89b3c]" />
-                  <h3 className="text-lg font-bold text-[#12432f]">
-                    ইনফিনিটি-ফ্রি ডাটাবেজ তথ্য বসানোর পোর্টাল (Database Information Portal)
-                  </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleTestDbConnection}
-                    disabled={testingDb}
-                    className="btn btn-outline text-xs py-1.5 px-3 flex items-center gap-1.5 hover:bg-emerald-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${testingDb ? 'animate-spin' : ''}`} />
-                    <span>{testingDb ? 'টেস্ট চলছে...' : '⚡ কানেকশন পরীক্ষা করুন'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveDbConfig()}
-                    className="btn btn-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>ডাটাবেজ তথ্য সেভ করুন</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Feedback messages */}
-              {dbTestResult && (
-                <div
-                  className={`p-4 rounded-md border text-xs leading-relaxed flex items-start gap-3 ${
-                    dbTestResult.success
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                      : 'bg-red-50 border-red-300 text-red-900'
-                  }`}
-                >
-                  {dbTestResult.success ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                  )}
-                  <div className="space-y-1">
-                    <p className="font-bold">{dbTestResult.message}</p>
-                    {dbTestResult.details && (
-                      <div className="text-[11px] opacity-80 space-y-0.5 font-mono">
-                        {dbTestResult.details.host && <div>হোস্ট: {dbTestResult.details.host}</div>}
-                        {dbTestResult.details.database && <div>ডাটাবেজ: {dbTestResult.details.database}</div>}
-                        {dbTestResult.details.server && <div>সার্ভার: {dbTestResult.details.server}</div>}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {dbSyncResult && (
-                <div
-                  className={`p-3.5 rounded-md border text-xs flex items-center gap-2 ${
-                    dbSyncResult.success
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                      : 'bg-amber-50 border-amber-300 text-amber-800'
-                  }`}
-                >
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>{dbSyncResult.message}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSaveDbConfig} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* API URL */}
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-[#12432f] mb-1">
-                      ১. ডাটাবেজ API ব্রিজ URL (InfinityFree API Endpoint)
-                    </label>
-                    <input
-                      type="text"
-                      value={dbForm.apiUrl}
-                      onChange={(e) => setDbForm({ ...dbForm, apiUrl: e.target.value })}
-                      placeholder="/api.php অথবা https://sgcshibir.bond/api.php"
-                      className="w-full text-xs p-2.5 border border-[#dcd4c0] rounded-sm bg-[#faf7f0] focus:ring-1 focus:ring-[#12432f] focus:outline-hidden font-mono"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      ওয়েবসাইটটি InfinityFree-তে আপলোড করা থাকলে এটি স্বাভাবিকভাবে <code>/api.php</code> রাখলেই চলবে। যদি অন্য কোনো সাবডোমেইনে থাকে, তবে পূর্ণাঙ্গ URL দিন (যেমন: <code>https://yourname.infinityfreeapp.com/api.php</code>)।
-                    </p>
-                  </div>
-
-                  {/* MySQL Host */}
-                  <div>
-                    <label className="block text-xs font-bold text-[#12432f] mb-1">
-                      ২. MySQL Hostname (হোস্টনেম)
-                    </label>
-                    <input
-                      type="text"
-                      value={dbForm.dbHost}
-                      onChange={(e) => setDbForm({ ...dbForm, dbHost: e.target.value })}
-                      placeholder="sql300.infinityfree.com"
-                      className="w-full text-xs p-2.5 border border-[#dcd4c0] rounded-sm bg-[#faf7f0] focus:ring-1 focus:ring-[#12432f] focus:outline-hidden font-mono"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      InfinityFree কন্ট্রোল প্যানেলের <strong>MySQL Databases</strong> পেজে হোস্টনেম প্রদর্শিত থাকে (যেমন: <code>sql300.infinityfree.com</code> বা <code>sql105.infinityfree.com</code>)।
-                    </p>
-                  </div>
-
-                  {/* MySQL Database Name */}
-                  <div>
-                    <label className="block text-xs font-bold text-[#12432f] mb-1">
-                      ৩. MySQL Database Name (ডাটাবেজের নাম)
-                    </label>
-                    <input
-                      type="text"
-                      value={dbForm.dbName}
-                      onChange={(e) => setDbForm({ ...dbForm, dbName: e.target.value })}
-                      placeholder="epiz_31234567_sgcshibir"
-                      className="w-full text-xs p-2.5 border border-[#dcd4c0] rounded-sm bg-[#faf7f0] focus:ring-1 focus:ring-[#12432f] focus:outline-hidden font-mono"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      আপনার তৈরি করা ডাটাবেজের সম্পূর্ণ নাম (যেমন: <code>epiz_XXXXXX_sgcshibir</code>)।
-                    </p>
-                  </div>
-
-                  {/* MySQL Username */}
-                  <div>
-                    <label className="block text-xs font-bold text-[#12432f] mb-1">
-                      ৪. MySQL Username (ইউজারনেম)
-                    </label>
-                    <input
-                      type="text"
-                      value={dbForm.dbUser}
-                      onChange={(e) => setDbForm({ ...dbForm, dbUser: e.target.value })}
-                      placeholder="epiz_31234567"
-                      className="w-full text-xs p-2.5 border border-[#dcd4c0] rounded-sm bg-[#faf7f0] focus:ring-1 focus:ring-[#12432f] focus:outline-hidden font-mono"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      আপনার InfinityFree অ্যাকাউন্টের ইউজারনেম (যেমন: <code>epiz_31234567</code>)।
-                    </p>
-                  </div>
-
-                  {/* MySQL Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-[#12432f] mb-1">
-                      ৫. MySQL Password (পাসওয়ার্ড)
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showDbPass ? 'text' : 'password'}
-                        value={dbForm.dbPass}
-                        onChange={(e) => setDbForm({ ...dbForm, dbPass: e.target.value })}
-                        placeholder="InfinityFree vPanel এর পাসওয়ার্ড"
-                        className="w-full text-xs p-2.5 border border-[#dcd4c0] rounded-sm bg-[#faf7f0] focus:ring-1 focus:ring-[#12432f] focus:outline-hidden pr-10"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowDbPass(!showDbPass)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                        title={showDbPass ? 'লুকান' : 'দেখুন'}
-                      >
-                        {showDbPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      আপনার InfinityFree হোস্টিং অ্যাকাউন্টের পাসওয়ার্ড (Control Panel Password)।
-                    </p>
-                  </div>
-                </div>
-
-                {/* Auto Sync Toggle & Actions */}
-                <div className="pt-3 border-t border-[#dcd4c0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={dbForm.autoSync}
-                      onChange={(e) => setDbForm({ ...dbForm, autoSync: e.target.checked })}
-                      className="rounded text-[#12432f] focus:ring-[#12432f] w-4 h-4"
-                    />
-                    <span className="text-xs text-gray-700 font-medium">
-                      এডমিন প্যানেলে যেকোনো পরিবর্তন সেভ করার সাথে সাথে InfinityFree ডাটাবেজেও পাঠিয়ে দাও
-                    </span>
-                  </label>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={handleSyncToInfinityFree}
-                      disabled={syncingDb}
-                      className="btn btn-outline text-xs py-2 px-3.5 flex items-center gap-1.5"
-                      title="ওয়েবসাইটের বর্তমান ডাটা InfinityFree ডাটাবেজে আপলোড করুন"
-                    >
-                      <Upload className={`w-3.5 h-3.5 ${syncingDb ? 'animate-spin' : ''}`} />
-                      <span>{syncingDb ? 'সিঙ্ক হচ্ছে...' : 'ডাটাবেজে ডাটা পাঠান'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handlePullFromInfinityFree}
-                      disabled={pullingDb}
-                      className="btn btn-outline text-xs py-2 px-3.5 flex items-center gap-1.5"
-                      title="InfinityFree ডাটাবেজ থেকে ডাটা এনে ওয়েবসাইটে আপডেট করুন"
-                    >
-                      <Download className={`w-3.5 h-3.5 ${pullingDb ? 'animate-spin' : ''}`} />
-                      <span>{pullingDb ? 'লোড হচ্ছে...' : 'ডাটাবেজ থেকে আনুন'}</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            {/* Step-by-Step Practical Tutorial: How to create database in InfinityFree */}
-            <div className="bg-white border border-[#dcd4c0] p-6 rounded-sm shadow-xs space-y-4">
-              <div className="flex items-center gap-2 text-[#12432f] font-bold text-base border-b border-[#dcd4c0] pb-2">
-                <BookOpen className="w-5 h-5 text-[#c89b3c]" />
-                <span>InfinityFree-তে ৫ মিনিটে ফ্রি MySQL ডাটাবেজ তৈরি ও তথ্য সংগ্রহের সহজ নিয়ম</span>
-              </div>
-
-              <div className="space-y-4 text-xs text-gray-700">
-                <div className="p-4 border-l-4 border-emerald-700 bg-emerald-50/50 rounded-r-sm">
-                  <h4 className="font-bold text-[#12432f] text-sm mb-1">
-                    ধাপ ১: InfinityFree কন্ট্রোল প্যানেল (cPanel) ওপেন করুন
-                  </h4>
-                  <p className="leading-relaxed">
-                    প্রথমে <a href="https://app.infinityfree.com" target="_blank" rel="noreferrer" className="text-emerald-700 underline font-semibold">app.infinityfree.com</a> এ আপনার একাউন্টে লগইন করুন। আপনার ডোমেইনের একাউন্টে ক্লিক করে <strong>"Control Panel"</strong> (বা vPanel) বাটনে চাপ দিন।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-emerald-700 bg-emerald-50/50 rounded-r-sm">
-                  <h4 className="font-bold text-[#12432f] text-sm mb-1">
-                    ধাপ ২: "MySQL Databases" অপশনে যান
-                  </h4>
-                  <p className="leading-relaxed">
-                    কন্ট্রোল প্যানেলে নিচের দিকে স্ক্রোল করে <strong>"Databases"</strong> সেকশনে থাকা <strong>"MySQL Databases"</strong> আইকনে ক্লিক করুন।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-emerald-700 bg-emerald-50/50 rounded-r-sm">
-                  <h4 className="font-bold text-[#12432f] text-sm mb-1">
-                    ধাপ ৩: নতুন ডাটাবেজ তৈরি করুন
-                  </h4>
-                  <p className="leading-relaxed">
-                    সেখানে <strong>"Create New Database"</strong> ফিল্ডে যেকোনো নাম লিখুন (যেমন: <code>sgcshibir</code>)। এরপর পাশের <strong>"Create Database"</strong> বাটনে ক্লিক করলেই ডাটাবেজ তৈরি হয়ে যাবে।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-emerald-700 bg-emerald-50/50 rounded-r-sm">
-                  <h4 className="font-bold text-[#12432f] text-sm mb-1">
-                    ধাপ ৪: ডাটাবেজের ৪টি তথ্য সংগ্রহ করুন
-                  </h4>
-                  <p className="leading-relaxed mb-2">
-                    ডাটাবেজ তৈরি হওয়ার পর সেই পেজেই আপনি নিচের মতো তথ্য দেখতে পাবেন:
-                  </p>
-                  <ul className="list-disc pl-5 space-y-1 font-mono text-[11px] bg-white p-3 rounded border border-emerald-200">
-                    <li><strong>MySQL Database Name:</strong> epiz_XXXXXX_sgcshibir (সম্পূর্ণ নাম)</li>
-                    <li><strong>MySQL Hostname:</strong> sqlXXX.infinityfree.com (যেমন sql300.infinityfree.com)</li>
-                    <li><strong>MySQL Username:</strong> epiz_XXXXXX</li>
-                    <li><strong>MySQL Password:</strong> আপনার হোস্টিং অ্যাকাউন্টের পাসওয়ার্ড (vPanel পাসওয়ার্ড)</li>
-                  </ul>
-                </div>
-
-                <div className="p-4 border-l-4 border-emerald-700 bg-emerald-50/50 rounded-r-sm">
-                  <h4 className="font-bold text-[#12432f] text-sm mb-1">
-                    ধাপ ৫: উপরের পোর্টালে তথ্যগুলো বসিয়ে সেভ করুন
-                  </h4>
-                  <p className="leading-relaxed">
-                    সংগৃহীত তথ্যগুলো উপরের <strong>"ইনফিনিটি-ফ্রি ডাটাবেজ তথ্য বসানোর পোর্টাল"</strong>-এ পেস্ট করে <strong>"ডাটাবেজ তথ্য সেভ করুন"</strong> এবং <strong>"⚡ কানেকশন পরীক্ষা করুন"</strong> বাটনে চাপ দিলেই ডাটাবেজ কানেক্টেড হয়ে যাবে!
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Generated Config Files & Downloads */}
-            <div className="bg-white border border-[#dcd4c0] p-6 rounded-sm shadow-xs space-y-4">
-              <div className="flex items-center gap-2 text-[#12432f] font-bold text-base border-b border-[#dcd4c0] pb-2">
-                <Download className="w-5 h-5 text-[#c89b3c]" />
-                <span>তৈরিকৃত ফাইল ডাউনলোড ও কোড কপি জেনারেটর (Ready-made Files)</span>
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                আপনার সুবিধার জন্য আমরা ইতিমধ্যে সমস্ত ফাইল প্রস্তুত করে রেখেছি। আপনি চাইলে সরাসরি এগুলো ডাউনলোড করে InfinityFree-র <code>htdocs</code> ফোল্ডারে পেস্ট করে দিতে পারেন:
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadApiPhp}
-                  className="btn btn-outline text-xs py-3 px-3 flex flex-col items-center justify-center gap-1.5 text-center border-dashed"
-                >
-                  <FileText className="w-5 h-5 text-emerald-700" />
-                  <span className="font-bold">api.php ডাউনলোড</span>
-                  <span className="text-[10px] text-gray-500">পিএইচপি ব্রিজ স্ক্রিপ্ট</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadGeneratedConfig}
-                  className="btn btn-outline text-xs py-3 px-3 flex flex-col items-center justify-center gap-1.5 text-center border-dashed"
-                >
-                  <Key className="w-5 h-5 text-[#c89b3c]" />
-                  <span className="font-bold">db_config.php ডাউনলোড</span>
-                  <span className="text-[10px] text-gray-500">আপনার ক্রেডেনশিয়ালসহ ফাইল</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadDbSql}
-                  className="btn btn-outline text-xs py-3 px-3 flex flex-col items-center justify-center gap-1.5 text-center border-dashed"
-                >
-                  <Database className="w-5 h-5 text-blue-700" />
-                  <span className="font-bold">db_setup.sql ডাউনলোড</span>
-                  <span className="text-[10px] text-gray-500">phpMyAdmin টেবিল স্কিমা</span>
-                </button>
-              </div>
-
-              {/* PHP Snippet Preview */}
-              <div className="mt-4 pt-3 border-t border-[#dcd4c0]">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-[#12432f]">
-                    কাস্টম db_config.php কোড প্রিভিউ:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const snippet = generatePhpConfigSnippet({
-                        dbHost: dbForm.dbHost,
-                        dbUser: dbForm.dbUser,
-                        dbPass: dbForm.dbPass,
-                        dbName: dbForm.dbName,
-                      });
-                      navigator.clipboard.writeText(snippet);
-                      setCopiedSnippet(true);
-                      setTimeout(() => setCopiedSnippet(false), 2500);
-                    }}
-                    className="text-xs text-emerald-700 hover:text-emerald-900 flex items-center gap-1 font-semibold"
-                  >
-                    {copiedSnippet ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedSnippet ? 'কপি হয়েছে!' : 'কোড কপি করুন'}</span>
-                  </button>
-                </div>
-                <pre className="bg-[#12432f] text-emerald-100 p-3 rounded text-[11px] font-mono overflow-x-auto">
-                  {generatePhpConfigSnippet({
-                    dbHost: dbForm.dbHost,
-                    dbUser: dbForm.dbUser,
-                    dbPass: dbForm.dbPass ? '••••••••' : '',
-                    dbName: dbForm.dbName,
-                  })}
-                </pre>
-              </div>
-            </div>
-
-            {/* Existing Deployment Steps to InfinityFree Hosting */}
-            <div className="bg-white border border-[#dcd4c0] p-6 rounded-sm shadow-xs">
-              <div className="flex items-center gap-3 mb-3">
-                <Server className="w-6 h-6 text-[#c89b3c]" />
-                <h3 className="text-xl font-bold text-[#12432f]">
-                  ইনফিনিটি-ফ্রি হোস্টিংয়ে সম্পূর্ণ ওয়েবসাইট ডিপ্লয় করার নিয়ম (Full Hosting Guide)
-                </h3>
-              </div>
-              <p className="text-sm text-[#3a463f] leading-relaxed mb-6">
-                আপনি এই ওয়েবসাইটটি <strong>InfinityFree</strong>-র আজীবন ফ্রি হোস্টিং প্ল্যানে সহজেই চালাতে পারবেন। নিচে দেওয়া ৫টি সহজ ধাপ অনুসরণ করে ফাইলগুলো আপলোড করলেই আপনার ওয়েবসাইট <code>sgcshibir.bond</code> বা ফ্রি সাবডোমেইনে লাইভ হয়ে যাবে।
-              </p>
-
-              <div className="space-y-6">
-                <div className="p-4 border-l-4 border-[#12432f] bg-[#faf7f0]">
-                  <h4 className="font-bold text-[#12432f] text-base mb-1">
-                    ধাপ ১: InfinityFree-তে অ্যাকাউন্ট ও ডোমেইন সেটআপ
-                  </h4>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    InfinityFree (app.infinityfree.com) এ লগইন করে একটি নতুন হোস্টিং অ্যাকাউন্ট খুলুন। সেখানে আপনার কাস্টম ডোমেইন <code>sgcshibir.bond</code> অথবা InfinityFree-র ফ্রি সাবডোমেইন (যেমন: <code>sgcshibir.free.nf</code>) যুক্ত করুন।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-[#12432f] bg-[#faf7f0]">
-                  <h4 className="font-bold text-[#12432f] text-base mb-1">
-                    ধাপ ২: প্রজেক্টের স্ট্যাটিক ফাইল বিল্ড করা (Build Static Assets)
-                  </h4>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    এই প্রজেক্টটিতে <code>npm run build</code> কমান্ড চালানো হয়েছে। এর ফলে <code>dist</code> ফোল্ডারের ভেতরে অপটিমাইজড <code>index.html</code>, <code>assets</code>, <code>api.php</code> ও <code>.htaccess</code> তৈরি হয়। এই ফাইলগুলো InfinityFree-র Apache সার্ভারের সাথে সম্পূর্ণ সামঞ্জস্যপূর্ণ।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-[#12432f] bg-[#faf7f0]">
-                  <h4 className="font-bold text-[#12432f] text-base mb-1">
-                    ধাপ ৩: InfinityFree 'htdocs' ফোল্ডারে ফাইল আপলোড
-                  </h4>
-                  <p className="text-xs text-gray-600 leading-relaxed mb-2">
-                    InfinityFree-র <strong>cPanel</strong> থেকে <strong>Online File Manager</strong> খুলুন অথবা <strong>FileZilla (FTP)</strong> ব্যবহার করুন:
-                  </p>
-                  <ul className="text-xs text-gray-600 space-y-1 list-disc pl-5">
-                    <li>আপনার অ্যাকাউন্টের <code>htdocs</code> ফোল্ডারের ভেতরে প্রবেশ করুন।</li>
-                    <li><code>dist</code> ফোল্ডারের ভেতরের সমস্ত ফাইল (যেমন: <code>index.html</code>, <code>api.php</code>, <code>assets</code>, <code>images</code>, <code>.htaccess</code>) <code>htdocs</code>-এর মূল রুটে আপলোড করুন।</li>
-                  </ul>
-                </div>
-
-                <div className="p-4 border-l-4 border-[#12432f] bg-[#faf7f0]">
-                  <h4 className="font-bold text-[#12432f] text-base mb-1">
-                    ধাপ ৪: Apache URL রাউটিং (.htaccess ফাইল)
-                  </h4>
-                  <p className="text-xs text-gray-600 leading-relaxed mb-2">
-                    এই প্রজেক্টে ইতিমধ্যে <code>public/.htaccess</code> অন্তর্ভুক্ত করা আছে। InfinityFree তে পেজ রিফ্রেশ দিলে যাতে কোনো "404 Not Found" ত্রুটি না হয়, সেজন্য এটি স্বয়ংক্রিয়ভাবে রিকোয়েস্টগুলোকে <code>index.html</code> এ রিরাইট করে।
-                  </p>
-                </div>
-
-                <div className="p-4 border-l-4 border-[#12432f] bg-[#faf7f0]">
-                  <h4 className="font-bold text-[#12432f] text-base mb-1">
-                    ধাপ ৫: ফ্রি SSL (HTTPS) সার্টিফিকেট সক্রিয়করণ
-                  </h4>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    InfinityFree কন্ট্রোল প্যানেলের <strong>Free SSL Certificates</strong> সেকশনে গিয়ে <code>sgcshibir.bond</code> এর জন্য ১-ক্লিকে ফ্রি লেটস এনক্রিপ্ট (Let's Encrypt) বা ZeroSSL সার্টিফিকেট চালু করে নিন। এতে গুগলে আপনার সাইটটি সিকিউর (Secure HTTPS) হিসেবে দ্রুত র‍্যাংক করবে।
-                  </p>
-                </div>
-              </div>
-            </div>
-              </div>
-            </details>
           </div>
         )}
 

@@ -30,17 +30,66 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 /**
+ * Repairs generic/missing MIME headers (e.g. data:application/octet-stream;base64,...)
+ * using actual base64 magic bytes or filename extension so PNG/JPG/WebP/PDF always render inline.
+ */
+export function normalizeDataUrlMime(url: string, fileName?: string): string {
+  if (!url || typeof url !== 'string' || !url.startsWith('data:')) {
+    return url;
+  }
+  const commaIdx = url.indexOf(',');
+  if (commaIdx === -1) return url;
+
+  const header = url.slice(0, commaIdx);
+  const payload = url.slice(commaIdx + 1);
+  const trimmedPayload = payload.trimStart();
+
+  let detectedMime = '';
+  if (trimmedPayload.startsWith('iVBORw')) detectedMime = 'image/png';
+  else if (trimmedPayload.startsWith('/9j/')) detectedMime = 'image/jpeg';
+  else if (trimmedPayload.startsWith('R0lGOD')) detectedMime = 'image/gif';
+  else if (trimmedPayload.startsWith('UklGR')) detectedMime = 'image/webp';
+  else if (trimmedPayload.startsWith('PHN2Zy') || trimmedPayload.startsWith('PD94bW')) detectedMime = 'image/svg+xml';
+  else if (trimmedPayload.startsWith('JVBERi')) detectedMime = 'application/pdf';
+
+  if (!detectedMime && fileName) {
+    const lowerName = fileName.toLowerCase();
+    if (lowerName.endsWith('.png')) detectedMime = 'image/png';
+    else if (/\.(jpe?g)$/i.test(lowerName)) detectedMime = 'image/jpeg';
+    else if (lowerName.endsWith('.webp')) detectedMime = 'image/webp';
+    else if (lowerName.endsWith('.gif')) detectedMime = 'image/gif';
+    else if (lowerName.endsWith('.svg')) detectedMime = 'image/svg+xml';
+    else if (lowerName.endsWith('.pdf')) detectedMime = 'application/pdf';
+  }
+
+  const currentMimeMatch = header.match(/^data:([^;]+)/i);
+  const currentMime = (currentMimeMatch ? currentMimeMatch[1] : '').toLowerCase();
+  const isGenericMime =
+    !currentMime ||
+    currentMime === 'application/octet-stream' ||
+    currentMime === 'binary/octet-stream';
+
+  if (detectedMime && (isGenericMime || (detectedMime.startsWith('image/') && !currentMime.startsWith('image/')))) {
+    return `data:${detectedMime};base64,${payload}`;
+  }
+  return url;
+}
+
+/**
  * Determines whether a file/attachment or URL is a PDF
  */
 export function isPdfFile(urlOrName?: string, type?: string): boolean {
   if (!urlOrName && !type) return false;
-  if (type === 'pdf') return true;
-  if (type === 'image') return false;
   const lower = (urlOrName || '').toLowerCase();
+  // Explicit image URI / extension takes precedence even if legacy metadata says 'pdf'
+  if (lower.startsWith('data:image')) return false;
+  if (lower.startsWith('chunked://') && (lower.includes('image%2f') || lower.includes('image/'))) return false;
+  if (/\.(jpg|jpeg|png|webp|gif|svg|bmp)(\?.*)?$/i.test(lower)) return false;
+
   if (lower.startsWith('data:application/pdf')) return true;
   if (lower.startsWith('chunked://') && (lower.includes('application%2fpdf') || lower.includes('application/pdf'))) return true;
-  if (lower.endsWith('.pdf')) return true;
-  if (lower.includes('.pdf?')) return true;
+  if (lower.endsWith('.pdf') || lower.includes('.pdf?')) return true;
+  if (type === 'pdf') return true;
   return false;
 }
 
@@ -49,12 +98,12 @@ export function isPdfFile(urlOrName?: string, type?: string): boolean {
  */
 export function isImageFile(urlOrName?: string, type?: string): boolean {
   if (!urlOrName && !type) return false;
-  if (type === 'image') return true;
-  if (type === 'pdf') return false;
   const lower = (urlOrName || '').toLowerCase();
   if (lower.startsWith('data:image')) return true;
   if (lower.startsWith('chunked://') && (lower.includes('image%2f') || lower.includes('image/'))) return true;
   if (/\.(jpg|jpeg|png|webp|gif|svg|bmp)(\?.*)?$/i.test(lower)) return true;
+  if (lower.startsWith('data:application/pdf') || lower.endsWith('.pdf') || lower.includes('.pdf?')) return false;
+  if (type === 'image') return true;
   return false;
 }
 
